@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Environment variables & Secrets (BẮT BUỘC CHẶN)
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+client/dist/
+server/dist/
+
+# Uploaded CV files & Temp logs (Tránh lọt CV cá nhân lên Git)
+server/uploads/
+*.log
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
