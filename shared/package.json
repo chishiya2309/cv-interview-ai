@@ -1,0 +1,13 @@
+{
+  "name": "@cv-ai/shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./schemas": "./schemas/index.js",
+    "./schemas/*": "./schemas/*"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  }
+}
