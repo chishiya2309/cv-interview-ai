@@ -1,17 +1,24 @@
 {
   "name": "cv-interview-ai",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Web application for CV-JD gap analysis and adaptive mock interviews for IT candidates",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
   "directories": {
     "doc": "docs"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev:server": "npm --workspace=server run dev",
+    "dev:client": "npm --workspace=client run dev",
+    "build:client": "npm --workspace=client run build",
+    "lint:client": "npm --workspace=client run lint",
+    "test:server": "npm --workspace=server test",
     "prepare": "husky"
   },
-  "keywords": [],
-  "type": "commonjs",
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
