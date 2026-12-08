@@ -10,6 +10,8 @@ import { WorkspaceDetailPage } from './pages/WorkspaceDetailPage.jsx';
 import { CvDraftEditorPage } from './pages/CvDraftEditorPage.jsx';
 import { CvReportPage } from './pages/CvReportPage.jsx';
 import { CvComparePage } from './pages/CvComparePage.jsx';
+import { InterviewRoomPage } from './pages/InterviewRoomPage.jsx';
+import { InterviewScorecardPage } from './pages/InterviewScorecardPage.jsx';
 import { AdminPlaceholderPage } from './pages/AdminPlaceholderPage.jsx';
 
 export function App() {
@@ -59,6 +61,22 @@ export function App() {
               element={
                 <ProtectedRoute allowedRoles={['candidate']}>
                   <CvReportPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/interviews/:sessionId"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <InterviewRoomPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/interviews/:sessionId/scorecard"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <InterviewScorecardPage />
                 </ProtectedRoute>
               }
             />

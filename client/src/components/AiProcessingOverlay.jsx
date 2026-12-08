@@ -24,6 +24,28 @@ const MODE_CONFIG = {
       'Kiểm chứng lược đồ JSON qua tầng Zod',
     ],
   },
+  interview_init: {
+    badge: 'ADAPTIVE INTERVIEW ENGINE · ĐANG KHỞI TẠO',
+    title: 'Bit đang thiết kế 5 chủ đề phỏng vấn riêng cho bạn...',
+    subtitle: 'Câu hỏi bám sát trực tiếp các dự án trên CV và những kỹ năng JD đang tìm kiếm.',
+    steps: [
+      'Đối chiếu dự án trên CV & khoảng trống kỹ năng JD',
+      'Chọn 5 chủ đề kỹ thuật chuẩn hóa theo cấp độ mục tiêu',
+      'Khởi tạo câu hỏi mở đầu cho chủ đề #1',
+      'Kích hoạt bộ đếm cứng DB & khóa phiên an toàn',
+    ],
+  },
+  interview_score: {
+    badge: '3-AXIS BARS SCORECARD · ĐANG CHẤM ĐIỂM',
+    title: 'Bit đang tổng hợp bảng điểm 3 trục chi tiết...',
+    subtitle: 'Mọi nhận xét đều kèm dẫn chứng trực tiếp từ câu trả lời của bạn và dàn ý mẫu.',
+    steps: [
+      'Thu thập toàn bộ lịch sử hội thoại gốc của các chủ đề đã làm',
+      'Chấm 3 trục Kỹ thuật · Cấu trúc · Thực tiễn (thang 0–5)',
+      'Backend tính điểm xác định theo bảng trọng số Rubric',
+      'Lưu Scorecard bất biến vào lịch sử ứng tuyển của bạn',
+    ],
+  },
 };
 
 const IT_CAREER_TIPS = [
@@ -245,6 +267,44 @@ export function AiProcessingOverlay({ mode = 'analyze' }) {
             <p className="mt-1 text-xs leading-relaxed text-[#404040]">{currentTip.body}</p>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Compact inline mascot bubble used inside the interview chat stream while AI evaluates a turn.
+ */
+export function BitThinkingBubble({ label = 'Bit đang đánh giá câu trả lời và chuẩn bị câu tiếp theo...' }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-start gap-3 rounded-[2px] border border-[#A7F3D0] bg-[#ECFDF5]/60 px-4 py-3"
+    >
+      <svg
+        width="36"
+        height="32"
+        viewBox="0 0 120 96"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="shrink-0"
+        aria-hidden="true"
+      >
+        <g className="animate-mascot-bob">
+          <line x1="60" y1="10" x2="60" y2="20" stroke="#0A0A0A" strokeWidth="4" />
+          <rect x="54" y="4" width="12" height="8" fill="#059669" />
+          <rect x="28" y="20" width="64" height="52" rx="4" fill="#0A0A0A" />
+          <rect x="36" y="28" width="48" height="34" rx="2" fill="#171717" />
+          <rect className="animate-mascot-eye" x="46" y="39" width="9" height="10" rx="1" fill="#10B981" />
+          <rect className="animate-mascot-eye" x="65" y="39" width="9" height="10" rx="1" fill="#10B981" />
+        </g>
+      </svg>
+      <div className="min-w-0 flex-1">
+        <p className="font-mono text-[11px] font-semibold tracking-wider text-[#047857]">
+          NGƯỜI PHỎNG VẤN AI · ĐANG XỬ LÝ
+        </p>
+        <p className="mt-0.5 text-sm text-[#09090B]">{label}</p>
       </div>
     </div>
   );
