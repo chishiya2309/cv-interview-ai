@@ -22,6 +22,12 @@ const envSchema = z.object({
   SEED_ADMIN_EMAIL: z.string().email().default('admin@cv-interview.local'),
   SEED_ADMIN_PASSWORD: z.string().min(8).default('Admin123456'),
   SEED_ADMIN_NAME: z.string().min(2).default('System Administrator'),
+  LLM_PROVIDER: z.enum(['gemini', 'openai_compatible', 'mock']).default('openai_compatible'),
+  OPENAI_COMPAT_BASE_URL: z.string().url().default('https://gpt.teamsoclo.site/v1'),
+  OPENAI_COMPAT_API_KEY: z.string().optional().default(''),
+  OPENAI_COMPAT_MODEL: z.string().default('claude-haiku-4-5'),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
 });
 
 export function loadEnv(overrides = {}) {
