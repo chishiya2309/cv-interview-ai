@@ -15,6 +15,14 @@ import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createUserRouter } from './modules/user/user.routes.js';
 import { createReferenceRouter } from './modules/reference/reference.routes.js';
 import { createWorkspaceRouter } from './modules/workspace/workspace.routes.js';
+import {
+  createCvRouter,
+  createWorkspaceCvRouter,
+} from './modules/cv/cv.routes.js';
+import {
+  createInterviewRouter,
+  createWorkspaceInterviewRouter,
+} from './modules/interview/interview.routes.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 
 export function createApp() {
@@ -49,6 +57,13 @@ export function createApp() {
   app.use('/api/v1/users', createUserRouter());
   app.use('/api/v1', createReferenceRouter());
   app.use('/api/v1/workspaces', createWorkspaceRouter());
+  app.use('/api/v1/workspaces/:workspaceId/cvs', createWorkspaceCvRouter());
+  app.use(
+    '/api/v1/workspaces/:workspaceId/interviews',
+    createWorkspaceInterviewRouter()
+  );
+  app.use('/api/v1/cvs', createCvRouter());
+  app.use('/api/v1/interviews', createInterviewRouter());
   app.use('/api/v1/admin', createAdminRouter());
 
   app.use(notFoundMiddleware);

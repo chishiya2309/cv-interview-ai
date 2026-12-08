@@ -131,10 +131,17 @@ export async function getWorkspaceDetail({ userId, workspaceId }) {
     );
   }
 
-  const [cvVersions, interviews] = await Promise.all([
+  const [cvVersions, cvReports, interviews] = await Promise.all([
     CVVersion.find({ workspaceId, userId })
       .sort({ versionNumber: -1, createdAt: -1 })
       .select('status versionNumber extractionMeta.method latestReportId createdAt')
+      .lean(),
+    EvaluationReport.find({
+      workspaceId,
+      userId,
+      reportType: 'CV_ANALYSIS',
+    })
+      .select('cvVersionId totalScore rubricSnapshot.rubricVersion')
       .lean(),
     InterviewSession.find({ workspaceId, userId })
       .sort({ createdAt: -1 })
@@ -142,16 +149,32 @@ export async function getWorkspaceDetail({ userId, workspaceId }) {
       .lean(),
   ]);
 
+  const reportByCvId = new Map(
+    cvReports.map((r) => [
+      r.cvVersionId.toString(),
+      {
+        totalScore: r.totalScore,
+        rubricVersion: r.rubricSnapshot?.rubricVersion ?? 1,
+      },
+    ])
+  );
+
   return {
     ...formatWorkspace(workspace),
-    cvVersions: cvVersions.map((cv) => ({
-      id: cv._id.toString(),
-      status: cv.status,
-      versionNumber: cv.versionNumber,
-      extractionMethod: cv.extractionMeta?.method || null,
-      latestReportId: cv.latestReportId?.toString() || null,
-      createdAt: cv.createdAt,
-    })),
+    cvVersions: cvVersions.map((cv) => {
+      const id = cv._id.toString();
+      const rep = reportByCvId.get(id);
+      return {
+        id,
+        status: cv.status,
+        versionNumber: cv.versionNumber,
+        extractionMethod: cv.extractionMeta?.method || null,
+        latestReportId: cv.latestReportId?.toString() || null,
+        totalScore: rep?.totalScore ?? null,
+        rubricVersion: rep?.rubricVersion ?? null,
+        createdAt: cv.createdAt,
+      };
+    }),
     interviews: interviews.map((item) => ({
       id: item._id.toString(),
       status: item.status,
