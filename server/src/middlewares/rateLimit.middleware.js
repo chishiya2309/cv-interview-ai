@@ -47,3 +47,21 @@ export const generalRateLimiter = rateLimit({
     );
   },
 });
+
+// Layer 1 Rate Limit: 10 req/min for AI-backed endpoints (SPEC.md §4.3)
+export const aiRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
+    return sendError(
+      res,
+      429,
+      'RATE_LIMIT_EXCEEDED',
+      'Bạn đang gửi yêu cầu AI quá nhanh. Vui lòng chờ vài giây rồi thử lại.'
+    );
+  },
+});

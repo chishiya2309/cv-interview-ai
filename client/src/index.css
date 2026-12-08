@@ -43,3 +43,75 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@keyframes mascot-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-5px) rotate(-2deg);
+  }
+  75% {
+    transform: translateY(-3px) rotate(2deg);
+  }
+}
+
+@keyframes mascot-leg-l {
+  0%, 100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes mascot-leg-r {
+  0%, 100% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+
+@keyframes mascot-blink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes track-scroll {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -32;
+  }
+}
+
+.animate-mascot-bob {
+  animation: mascot-bob 0.7s ease-in-out infinite;
+}
+
+.animate-mascot-leg-l {
+  transform-origin: 42px 58px;
+  animation: mascot-leg-l 0.45s ease-in-out infinite;
+}
+
+.animate-mascot-leg-r {
+  transform-origin: 58px 58px;
+  animation: mascot-leg-r 0.45s ease-in-out infinite;
+}
+
+.animate-mascot-eye {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: mascot-blink 3.4s ease-in-out infinite;
+}
+
+.animate-track-scroll {
+  animation: track-scroll 0.8s linear infinite;
+}

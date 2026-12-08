@@ -1,0 +1,417 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CheckCircle,
+  FloppyDisk,
+  Plus,
+  Sparkle,
+  Trash,
+  WarningCircle,
+} from '@phosphor-icons/react';
+import { useCvDraft } from '../hooks/useCvDraft.js';
+import { useAuth } from '../context/useAuth.js';
+import { extractApiError } from '../api/axiosClient.js';
+import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
+
+export function CvDraftEditorPage() {
+  const { cvId } = useParams();
+  const navigate = useNavigate();
+  const { quota, refreshProfile } = useAuth();
+  const {
+    cv,
+    workspace,
+    parsedData,
+    restoredFromLocal,
+    isLoading,
+    error,
+    updateLocalData,
+    saveDraftToServer,
+    confirmAndAnalyze,
+    discardLocalDraft,
+  } = useCvDraft(cvId);
+
+  const [newSkill, setNewSkill] = useState('');
+  const [statusMsg, setStatusMsg] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  if (isLoading) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <div className="h-8 w-64 animate-pulse bg-[#E4E4E7]" />
+        <div className="mt-6 h-96 animate-pulse border border-[#E4E4E7] bg-white" />
+      </main>
+    );
+  }
+
+  if (error || !cv || !parsedData) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+        <div className="rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
+          {error || 'Không tìm thấy bản nháp CV.'}
+        </div>
+      </main>
+    );
+  }
+
+  if (cv.status === 'ANALYZED') {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+        <div className="rounded-[2px] border border-[#09090B] bg-white p-6">
+          <p className="text-base font-bold text-[#09090B]">
+            Phiên bản CV v{cv.versionNumber} đã được chốt và phân tích.
+          </p>
+          <Link
+            to={`/cvs/${cv.id}/report`}
+            className="mt-4 inline-block rounded-[2px] bg-[#059669] px-4 py-2 text-sm font-semibold text-white"
+          >
+            Xem báo cáo phân tích
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const remainingCvQuota = quota?.cvAnalyze?.remaining ?? 5;
+  const limitCvQuota = quota?.cvAnalyze?.limit ?? 5;
+
+  const handleAddSkill = () => {
+    const trimmed = newSkill.trim();
+    if (!trimmed) return;
+    if (!parsedData.skills.includes(trimmed)) {
+      updateLocalData((prev) => ({ ...prev, skills: [...prev.skills, trimmed] }));
+    }
+    setNewSkill('');
+  };
+
+  const handleSaveDraft = async () => {
+    setStatusMsg(null);
+    setIsSaving(true);
+    try {
+      await saveDraftToServer();
+      setStatusMsg({ type: 'success', text: 'Đã lưu bản nháp lên máy chủ (không tốn Quota).' });
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: extractApiError(err).message });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleConfirmAnalyze = async () => {
+    setStatusMsg(null);
+    setIsAnalyzing(true);
+    try {
+      await confirmAndAnalyze();
+      await refreshProfile();
+      navigate(`/cvs/${cv.id}/report`, { replace: true });
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: extractApiError(err).message });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <Link
+        to={`/workspaces/${cv.workspaceId}`}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#09090B]"
+      >
+        <ArrowLeft size={14} />
+        <span>Quay lại {workspace?.title || 'Workspace'}</span>
+      </Link>
+
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-b border-[#E4E4E7] pb-5">
+        {isAnalyzing && <AiProcessingOverlay mode="analyze" />}
+        <div>
+          <p className="font-mono text-xs font-semibold text-[#059669]">
+            BƯỚC 1.5 — HUMAN-IN-THE-LOOP · PHƯƠNG THỨC: {cv.extractionMeta.method.toUpperCase()}
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#09090B]">
+            Kiểm tra &amp; Hiệu chỉnh dữ liệu CV trước khi chấm
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isSaving || isAnalyzing}
+            onClick={handleSaveDraft}
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#09090B] bg-white px-4 py-2 text-sm font-semibold text-[#09090B] hover:bg-[#F4F4F5] disabled:opacity-50"
+          >
+            <FloppyDisk size={16} />
+            <span>{isSaving ? 'Đang lưu...' : 'Lưu nháp'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isAnalyzing || remainingCvQuota <= 0}
+            onClick={handleConfirmAnalyze}
+            className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-5 py-2 text-sm font-semibold text-white hover:bg-[#047857] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Sparkle size={16} weight="bold" />
+            <span>
+              {isAnalyzing
+                ? 'Đang phân tích CV–JD...'
+                : `Xác nhận & Phân tích (Còn ${remainingCvQuota}/${limitCvQuota})`}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {restoredFromLocal && (
+        <div className="mt-4 flex items-center justify-between rounded-[2px] border border-[#059669] bg-[#ECFDF5] px-4 py-2.5 text-xs text-[#047857]">
+          <span>Đã tự động khôi phục các chỉnh sửa chưa lưu của bạn từ trình duyệt.</span>
+          <button type="button" onClick={discardLocalDraft} className="font-semibold underline">
+            Khôi phục bản gốc
+          </button>
+        </div>
+      )}
+
+      {cv.extractionMeta.warnings?.length > 0 && (
+        <div className="mt-4 flex items-start gap-2 rounded-[2px] border border-[#D97706] bg-[#FFFBEB] p-3.5 text-xs text-[#92400E]">
+          <WarningCircle size={16} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold">Lưu ý từ đường ống bóc tách:</p>
+            <p className="mt-0.5">
+              {cv.extractionMeta.method === 'vision'
+                ? 'Phát hiện CV dạng ảnh hoặc lỗi font — đã dùng Vision AI đọc trực tiếp. Vui lòng rà lại tên dự án, kỹ năng và GPA trước khi chấm.'
+                : 'Phát hiện bố cục nhiều cột — vui lòng kiểm tra lại các gạch đầu dòng dự án đã xếp đúng mục chưa.'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {statusMsg && (
+        <div
+          className={`mt-4 flex items-center gap-2 rounded-[2px] border px-4 py-3 text-sm ${
+            statusMsg.type === 'error'
+              ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
+              : 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
+          }`}
+        >
+          {statusMsg.type === 'success' ? <CheckCircle size={16} /> : <WarningCircle size={16} />}
+          <span>{statusMsg.text}</span>
+        </div>
+      )}
+
+      <div className="mt-6 space-y-6">
+        {/* Block 1: Summary */}
+        <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+          <label htmlFor="draft-summary" className="block text-sm font-bold text-[#09090B]">
+            1. Mục tiêu nghề nghiệp / Tóm tắt
+          </label>
+          <textarea
+            id="draft-summary"
+            rows={3}
+            value={parsedData.summary}
+            onChange={(e) =>
+              updateLocalData((prev) => ({ ...prev, summary: e.target.value }))
+            }
+            className="mt-2 w-full rounded-[2px] border border-[#D4D4D8] px-3 py-2 text-sm text-[#09090B] focus:border-[#059669] focus:outline-none"
+          />
+        </section>
+
+        {/* Block 2: Skills */}
+        <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+          <h2 className="text-sm font-bold text-[#09090B]">
+            2. Kỹ năng kỹ thuật ({parsedData.skills.length})
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {parsedData.skills.map((skill, idx) => (
+              <span
+                key={`${skill}-${idx}`}
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1 font-mono text-xs text-[#09090B]"
+              >
+                {skill}
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLocalData((prev) => ({
+                      ...prev,
+                      skills: prev.skills.filter((_, i) => i !== idx),
+                    }))
+                  }
+                  className="text-[#52525B] hover:text-[#DC2626]"
+                  aria-label={`Xóa kỹ năng ${skill}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={newSkill}
+              onChange={(e) => setNewSkill(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddSkill();
+                }
+              }}
+              placeholder="Thêm kỹ năng (VD: Redis, Jest, Docker...)"
+              className="flex-1 rounded-[2px] border border-[#D4D4D8] px-3 py-1.5 text-sm focus:border-[#059669] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleAddSkill}
+              className="inline-flex items-center gap-1 rounded-[2px] border border-[#09090B] px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-[#09090B] hover:text-white"
+            >
+              <Plus size={14} />
+              <span>Thêm</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Block 3: Projects */}
+        <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#09090B]">
+              3. Dự án / Đồ án ({parsedData.projects.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() =>
+                updateLocalData((prev) => ({
+                  ...prev,
+                  projects: [
+                    ...prev.projects,
+                    { name: 'Dự án mới', role: '', techStack: [], highlights: [''] },
+                  ],
+                }))
+              }
+              className="inline-flex items-center gap-1 rounded-[2px] border border-[#E4E4E7] px-2.5 py-1 text-xs font-semibold text-[#09090B] hover:border-[#09090B]"
+            >
+              <Plus size={13} />
+              <span>Thêm dự án</span>
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-4">
+            {parsedData.projects.map((proj, pIdx) => (
+              <div
+                key={pIdx}
+                className="space-y-3 rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={proj.name}
+                      onChange={(e) =>
+                        updateLocalData((prev) => ({
+                          ...prev,
+                          projects: prev.projects.map((item, i) =>
+                            i === pIdx ? { ...item, name: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder="Tên dự án"
+                      className="rounded-[2px] border border-[#D4D4D8] bg-white px-2.5 py-1.5 text-sm font-semibold"
+                    />
+                    <input
+                      type="text"
+                      value={proj.role}
+                      onChange={(e) =>
+                        updateLocalData((prev) => ({
+                          ...prev,
+                          projects: prev.projects.map((item, i) =>
+                            i === pIdx ? { ...item, role: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder="Vai trò (VD: Backend Developer)"
+                      className="rounded-[2px] border border-[#D4D4D8] bg-white px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateLocalData((prev) => ({
+                        ...prev,
+                        projects: prev.projects.filter((_, i) => i !== pIdx),
+                      }))
+                    }
+                    className="p-1.5 text-[#52525B] hover:text-[#DC2626]"
+                    aria-label="Xóa dự án"
+                  >
+                    <Trash size={15} />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#52525B]">
+                    Mô tả đóng góp (mỗi dòng 1 gạch đầu dòng)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={(proj.highlights || []).join('\n')}
+                    onChange={(e) =>
+                      updateLocalData((prev) => ({
+                        ...prev,
+                        projects: prev.projects.map((item, i) =>
+                          i === pIdx
+                            ? {
+                                ...item,
+                                highlights: e.target.value
+                                  .split('\n')
+                                  .filter((line) => line.trim().length > 0),
+                              }
+                            : item
+                        ),
+                      }))
+                    }
+                    className="mt-1 w-full rounded-[2px] border border-[#D4D4D8] bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Block 4 & 5: Experiences & Education summary */}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+            <h2 className="text-sm font-bold text-[#09090B]">
+              4. Kinh nghiệm làm việc ({parsedData.experiences.length})
+            </h2>
+            {parsedData.experiences.length === 0 ? (
+              <p className="mt-2 text-xs text-[#52525B]">
+                Chưa có kinh nghiệm công ty (hoàn toàn bình thường với cấp độ Intern).
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-xs text-[#09090B]">
+                {parsedData.experiences.map((exp, idx) => (
+                  <li key={idx} className="border-b border-[#F4F4F5] pb-2 last:border-0">
+                    <strong>{exp.title}</strong> — {exp.company} ({exp.duration})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+            <h2 className="text-sm font-bold text-[#09090B]">
+              5. Học vấn ({parsedData.education.length})
+            </h2>
+            {parsedData.education.length === 0 ? (
+              <p className="mt-2 text-xs text-[#52525B]">Chưa trích xuất được thông tin học vấn.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-xs text-[#09090B]">
+                {parsedData.education.map((ed, idx) => (
+                  <li key={idx} className="border-b border-[#F4F4F5] pb-2 last:border-0">
+                    <strong>{ed.school}</strong> — {ed.major}
+                    {ed.gpa ? ` · GPA: ${ed.gpa}` : ''} ({ed.period})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}
