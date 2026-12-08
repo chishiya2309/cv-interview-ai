@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowsLeftRight,
+  ChatCircleDots,
   FileText,
   LockSimple,
   Plus,
@@ -11,6 +12,12 @@ import {
 } from '@phosphor-icons/react';
 import { useWorkspaceDetail } from '../hooks/useWorkspaceDetail.js';
 import { CvUploadModal } from '../components/CvUploadModal.jsx';
+import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
+import {
+  listWorkspaceInterviewsApi,
+  startInterviewApi,
+} from '../api/interview.api.js';
+import { useAuth } from '../context/useAuth.js';
 import { extractApiError } from '../api/axiosClient.js';
 
 export function WorkspaceDetailPage() {
@@ -18,10 +25,45 @@ export function WorkspaceDetailPage() {
   const navigate = useNavigate();
   const { workspace, isLoading, error, reload, deleteCv } =
     useWorkspaceDetail(workspaceId);
+  const { refreshProfile } = useAuth();
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [interviews, setInterviews] = useState([]);
+  const [startingInterview, setStartingInterview] = useState(false);
+
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+    let active = true;
+    listWorkspaceInterviewsApi(workspaceId)
+      .then((items) => {
+        if (active) setInterviews(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
+
+  const handleStartInterview = async (cvId) => {
+    setActionError(null);
+    setStartingInterview(true);
+    try {
+      const res = await startInterviewApi(cvId);
+      await refreshProfile();
+      navigate(`/interviews/${res.session.id}`);
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      if (apiErr.code === 'ACTIVE_INTERVIEW_EXISTS' && apiErr.details?.activeSessionId) {
+        navigate(`/interviews/${apiErr.details.activeSessionId}`);
+        return;
+      }
+      setActionError(apiErr.message);
+    } finally {
+      setStartingInterview(false);
+    }
+  };
 
   const analyzedVersions = (workspace?.cvVersions || []).filter(
     (cv) => cv.status === 'ANALYZED'
@@ -232,6 +274,18 @@ export function WorkspaceDetailPage() {
                       </span>
                     )}
 
+                    {cv.status === 'ANALYZED' && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartInterview(cv.id)}
+                        disabled={startingInterview}
+                        className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-3 py-2 text-xs font-semibold text-white hover:bg-[#047857] disabled:opacity-50"
+                      >
+                        <ChatCircleDots size={14} weight="bold" />
+                        <span>Phỏng vấn thử</span>
+                      </button>
+                    )}
+
                     <Link
                       to={
                         cv.status === 'ANALYZED'
@@ -256,6 +310,89 @@ export function WorkspaceDetailPage() {
               ))}
             </div>
           )}
+
+          {/* Interview History List */}
+          <div className="pt-4">
+            <h2 className="text-lg font-bold text-[#09090B]">
+              Lịch sử phiên phỏng vấn ({interviews.length})
+            </h2>
+            {interviews.length === 0 ? (
+              <div className="mt-3 rounded-[2px] border border-dashed border-[#D4D4D8] bg-white px-5 py-6 text-center text-xs text-[#52525B]">
+                Chưa có phiên phỏng vấn nào. Hãy bấm <strong>Phỏng vấn thử</strong> trên một CV đã phân tích để bắt đầu!
+              </div>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {interviews.map((iv) => (
+                  <article
+                    key={iv.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#E4E4E7] bg-white p-4"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-[#09090B]">
+                          CV v{iv.cvVersionNumber}
+                        </span>
+                        <span
+                          className={`rounded-[2px] px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                            iv.status === 'COMPLETED'
+                              ? 'bg-[#ECFDF5] text-[#047857]'
+                              : iv.isActive
+                                ? 'bg-[#FFFBEB] text-[#92400E]'
+                                : 'bg-[#F4F4F5] text-[#52525B]'
+                          }`}
+                        >
+                          {iv.status === 'COMPLETED'
+                            ? 'HOÀN TẤT'
+                            : iv.isActive
+                              ? 'ĐANG DIỄN RA'
+                              : iv.status === 'ABANDONED'
+                                ? 'DỪNG SỚM'
+                                : 'HẾT HẠN'}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#52525B]">
+                          {iv.answeredTopicsCount}/{iv.totalTopicsCount} chủ đề
+                        </span>
+                      </div>
+                      <p className="mt-1 font-mono text-[11px] text-[#71717A]">
+                        {new Date(iv.createdAt).toLocaleString('vi-VN')}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      {iv.totalScore !== null && (
+                        <span className="font-mono text-lg font-bold text-[#059669]">
+                          {iv.totalScore}
+                          <span className="text-xs font-normal text-[#52525B]">/100</span>
+                        </span>
+                      )}
+                      {iv.status === 'COMPLETED' && iv.reportId ? (
+                        <Link
+                          to={`/interviews/${iv.id}/scorecard`}
+                          className="rounded-[2px] bg-[#09090B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#27272A]"
+                        >
+                          Xem Scorecard
+                        </Link>
+                      ) : iv.isActive ? (
+                        <Link
+                          to={`/interviews/${iv.id}`}
+                          className="rounded-[2px] bg-[#059669] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#047857]"
+                        >
+                          Tiếp tục →
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/interviews/${iv.id}`}
+                          className="rounded-[2px] border border-[#E4E4E7] px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:border-[#09090B]"
+                        >
+                          Xem lại
+                        </Link>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
         <aside className="lg:col-span-4">
@@ -269,6 +406,8 @@ export function WorkspaceDetailPage() {
           </div>
         </aside>
       </div>
+
+      <AiProcessingOverlay isOpen={startingInterview} mode="interview_init" />
 
       <CvUploadModal
         isOpen={uploadOpen}

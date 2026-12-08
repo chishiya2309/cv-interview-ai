@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ChatCircleDots,
   CheckCircle,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { getCvDetailApi } from '../api/cv.api.js';
+import { startInterviewApi } from '../api/interview.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { useAuth } from '../context/useAuth.js';
 import { RewriteSuggestionCard } from '../components/RewriteSuggestionCard.jsx';
+import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
 
 const CRITERIA_LABELS = {
   C1: 'Độ khớp công nghệ cốt lõi (Core Stack & JD Alignment)',
@@ -19,9 +23,32 @@ const CRITERIA_LABELS = {
 
 export function CvReportPage() {
   const { cvId } = useParams();
+  const navigate = useNavigate();
+  const { refreshProfile, activeInterview } = useAuth();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [startingInterview, setStartingInterview] = useState(false);
+  const [interviewError, setInterviewError] = useState(null);
+
+  const handleStartInterview = async () => {
+    setInterviewError(null);
+    setStartingInterview(true);
+    try {
+      const res = await startInterviewApi(cvId);
+      await refreshProfile();
+      navigate(`/interviews/${res.session.id}`);
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      if (apiErr.code === 'ACTIVE_INTERVIEW_EXISTS' && apiErr.details?.activeSessionId) {
+        navigate(`/interviews/${apiErr.details.activeSessionId}`);
+        return;
+      }
+      setInterviewError(apiErr.message);
+    } finally {
+      setStartingInterview(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -66,6 +93,8 @@ export function CvReportPage() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <AiProcessingOverlay isOpen={startingInterview} mode="interview_init" />
+
       <Link
         to={`/workspaces/${cv.workspaceId}`}
         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#09090B]"
@@ -82,6 +111,30 @@ export function CvReportPage() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#09090B] sm:text-3xl">
             {workspace?.title}
           </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            {activeInterview ? (
+              <Link
+                to={`/interviews/${activeInterview.sessionId}`}
+                className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-4 py-2 text-xs font-semibold text-white hover:bg-[#047857]"
+              >
+                <ChatCircleDots size={15} weight="bold" />
+                <span>Tiếp tục phiên phỏng vấn đang dở →</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStartInterview}
+                disabled={startingInterview}
+                className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-4 py-2 text-xs font-semibold text-white hover:bg-[#047857] disabled:opacity-50"
+              >
+                <ChatCircleDots size={15} weight="bold" />
+                <span>Luyện phỏng vấn từ CV này →</span>
+              </button>
+            )}
+          </div>
+          {interviewError && (
+            <p className="mt-2 text-xs font-medium text-[#DC2626]">{interviewError}</p>
+          )}
         </div>
 
         <div className="rounded-[2px] border border-[#09090B] bg-white px-6 py-3 text-right">

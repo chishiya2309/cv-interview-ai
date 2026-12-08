@@ -14,6 +14,7 @@ import {
   UploadSimple,
 } from '@phosphor-icons/react';
 import { useWorkspaces } from '../hooks/useWorkspaces.js';
+import { useAuth } from '../context/useAuth.js';
 import { WorkspaceModal } from '../components/WorkspaceModal.jsx';
 import { extractApiError } from '../api/axiosClient.js';
 
@@ -41,6 +42,7 @@ function getScoreStyle(score) {
 }
 
 export function WorkspacesPage() {
+  const { activeInterview } = useAuth();
   const {
     workspaces,
     maxAllowed,
@@ -161,6 +163,27 @@ export function WorkspacesPage() {
           <span>Thêm vị trí mới</span>
         </button>
       </div>
+
+      {activeInterview && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#059669] bg-[#ECFDF5] px-4 py-3 text-sm">
+          <div>
+            <p className="font-semibold text-[#047857]">
+              Bạn đang có phiên phỏng vấn chưa hoàn tất
+            </p>
+            <p className="text-xs text-[#065F46]">
+              Vị trí: <strong>{activeInterview.workspaceTitle || 'Workspace'}</strong> · Lượt hiện tại: #
+              {(activeInterview.currentTurnIndex || 0) + 1}
+            </p>
+          </div>
+          <Link
+            to={`/interviews/${activeInterview.sessionId}`}
+            className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-4 py-2 text-xs font-semibold text-white hover:bg-[#047857]"
+          >
+            <span>Tiếp tục phỏng vấn</span>
+            <ArrowRight size={14} weight="bold" />
+          </Link>
+        </div>
+      )}
 
       {actionMessage && (
         <div
