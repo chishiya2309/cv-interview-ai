@@ -6,6 +6,10 @@ import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { RegisterPage } from './pages/RegisterPage.jsx';
 import { WorkspacesPage } from './pages/WorkspacesPage.jsx';
+import { WorkspaceDetailPage } from './pages/WorkspaceDetailPage.jsx';
+import { CvDraftEditorPage } from './pages/CvDraftEditorPage.jsx';
+import { CvReportPage } from './pages/CvReportPage.jsx';
+import { CvComparePage } from './pages/CvComparePage.jsx';
 import { AdminPlaceholderPage } from './pages/AdminPlaceholderPage.jsx';
 
 export function App() {
@@ -23,6 +27,38 @@ export function App() {
               element={
                 <ProtectedRoute allowedRoles={['candidate']}>
                   <WorkspacesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/workspaces/:workspaceId"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <WorkspaceDetailPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/workspaces/:workspaceId/compare"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <CvComparePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/cvs/:cvId/draft"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <CvDraftEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/cvs/:cvId/report"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <CvReportPage />
                 </ProtectedRoute>
               }
             />

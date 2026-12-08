@@ -5,6 +5,11 @@ export async function listWorkspacesApi() {
   return res.data.data;
 }
 
+export async function getWorkspaceDetailApi(workspaceId) {
+  const res = await axiosClient.get(`/workspaces/${workspaceId}`);
+  return res.data.data;
+}
+
 export async function createWorkspaceApi(payload) {
   const res = await axiosClient.post('/workspaces', payload);
   return res.data.data;

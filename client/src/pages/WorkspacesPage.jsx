@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   Briefcase,
   CopySimple,
   LockSimple,
@@ -196,7 +198,12 @@ export function WorkspacesPage() {
                 </div>
 
                 <h2 className="mt-3 text-base font-bold text-[#09090B]">
-                  {ws.title}
+                  <Link
+                    to={`/workspaces/${ws.id}`}
+                    className="hover:text-[#059669] hover:underline"
+                  >
+                    {ws.title}
+                  </Link>
                 </h2>
                 <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-[#52525B]">
                   {ws.jdText}
@@ -216,6 +223,13 @@ export function WorkspacesPage() {
 
                 <div className="mt-4 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
+                    <Link
+                      to={`/workspaces/${ws.id}`}
+                      className="inline-flex items-center gap-1 rounded-[2px] bg-[#059669] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#047857]"
+                    >
+                      <span>Mở</span>
+                      <ArrowRight size={13} weight="bold" />
+                    </Link>
                     <button
                       type="button"
                       onClick={() => openEditModal(ws)}
