@@ -167,5 +167,149 @@ export async function callMockStructured({
     };
   }
 
+  if (taskType === 'INTERVIEW_INIT') {
+    return {
+      provider: 'mock',
+      model: 'mock-deterministic-v1',
+      rawText: JSON.stringify({
+        interviewPlan: [
+          {
+            topicIndex: 0,
+            topicName: 'Thiết kế xác thực JWT & Refresh Token trong dự án trên CV',
+            topicTag: 'Auth/Security',
+            sourceAnchor: 'E-Commerce REST API',
+          },
+          {
+            topicIndex: 1,
+            topicName: 'Thiết kế Schema & Đánh chỉ mục (Indexing) trong CSDL',
+            topicTag: 'Database',
+            sourceAnchor: 'MongoDB / SQL',
+          },
+          {
+            topicIndex: 2,
+            topicName: 'Thiết kế RESTful API, Validation & Xử lý lỗi đồng nhất',
+            topicTag: 'REST API',
+            sourceAnchor: 'RESTful APIs',
+          },
+          {
+            topicIndex: 3,
+            topicName: 'Bất đồng bộ, Event Loop & Xử lý Race Condition',
+            topicTag: 'JavaScript/Node.js',
+            sourceAnchor: 'Node.js / Async',
+          },
+          {
+            topicIndex: 4,
+            topicName: 'Chiến lược kiểm thử Unit Test / Integration Test & Triển khai',
+            topicTag: 'Testing & QA',
+            sourceAnchor: 'Testing & Deployment',
+          },
+        ],
+        openingQuestion:
+          'Trong dự án Backend bạn liệt kê trên CV, bạn đã triển khai cơ chế xác thực JWT. Hãy giải thích luồng hoạt động giữa Access Token và Refresh Token, cũng như cách bạn bảo vệ token phía client?',
+      }),
+      promptTokens: 420,
+      completionTokens: 280,
+    };
+  }
+
+  if (taskType === 'INTERVIEW_TURN') {
+    const allowedMatch = userPrompt.match(/Hành động được phép:\s*\[([^\]]+)\]/);
+    const allowed = allowedMatch
+      ? allowedMatch[1].split(',').map((s) => s.trim())
+      : ['NEXT_TOPIC'];
+    const isHint = userPrompt.includes('Hành động của ứng viên: HINT');
+    const isSkip = userPrompt.includes('Hành động của ứng viên: SKIP');
+    const answerMatch = userPrompt.match(/<candidate_answer>([\s\S]*?)<\/candidate_answer>/i);
+    const ansText = answerMatch ? answerMatch[1].trim() : '';
+
+    let recommendedNextAction = allowed[0];
+    if (isHint && allowed.includes('HINT')) {
+      recommendedNextAction = 'HINT';
+    } else if (isSkip) {
+      recommendedNextAction = allowed.includes('NEXT_TOPIC') ? 'NEXT_TOPIC' : 'COMPLETE';
+    } else if (ansText.length < 60 && allowed.includes('FOLLOW_UP')) {
+      recommendedNextAction = 'FOLLOW_UP';
+    } else if (allowed.includes('NEXT_TOPIC')) {
+      recommendedNextAction = 'NEXT_TOPIC';
+    } else if (allowed.includes('COMPLETE')) {
+      recommendedNextAction = 'COMPLETE';
+    }
+
+    const nextTopicMatch = userPrompt.match(/Chủ đề kế tiếp \(#\d+\):\s*([^\n]+)/);
+    const nextTopicLabel = nextTopicMatch ? nextTopicMatch[1].trim() : 'chủ đề tiếp theo';
+
+    let nextMessageText = null;
+    if (recommendedNextAction === 'HINT') {
+      nextMessageText =
+        'Gợi ý nhỏ: Hãy nghĩ về vòng đời của 2 loại token — một loại có hạn ngắn để gửi kèm mỗi request, còn loại kia lưu ở nơi JavaScript không đọc được để chống XSS.';
+    } else if (recommendedNextAction === 'FOLLOW_UP') {
+      nextMessageText =
+        'Bạn có thể nói rõ hơn: nếu người dùng bị lộ Refresh Token hoặc bị Admin khóa tài khoản ngay lập tức, hệ thống của bạn sẽ thu hồi phiên đó bằng cách nào?';
+    } else if (recommendedNextAction === 'NEXT_TOPIC') {
+      nextMessageText = `Cảm ơn bạn. Chúng ta chuyển sang chủ đề tiếp theo (${nextTopicLabel}): Bạn hãy trình bày cách bạn thiết kế và xử lý tình huống thực tế cho chủ đề này trong dự án của mình?`;
+    }
+
+    return {
+      provider: 'mock',
+      model: 'mock-deterministic-v1',
+      rawText: JSON.stringify({
+        answerDepth: isSkip || isHint ? 'UNABLE' : ansText.length >= 60 ? 'DEEP' : 'SHALLOW',
+        briefFeedback: isHint
+          ? 'Không sao cả, mình gửi bạn một gợi ý ngắn để bạn định hướng lại ý trả lời nhé.'
+          : isSkip
+            ? 'Ghi nhận bạn muốn bỏ qua câu này, chúng ta cùng chuyển tiếp để giữ nhịp buổi phỏng vấn.'
+            : 'Bạn đã nắm được ý chính và trình bày khá rõ ràng theo ngữ cảnh dự án.',
+        recommendedNextAction,
+        nextMessageText,
+        updatedRollingSummary:
+          'Ứng viên đã trình bày kiến thức nền tảng về xác thực, thiết kế API và liên hệ với dự án trên CV; cần đào sâu thêm về edge cases và trade-offs.',
+      }),
+      promptTokens: 390,
+      completionTokens: 170,
+    };
+  }
+
+  if (taskType === 'INTERVIEW_SCORE') {
+    const indicesMatch = userPrompt.match(/answeredTopicIndices\):\s*\[([^\]]+)\]/);
+    const topicIndices = indicesMatch
+      ? indicesMatch[1]
+          .split(',')
+          .map((s) => Number(s.trim()))
+          .filter((n) => !Number.isNaN(n))
+      : [0, 1];
+
+    return {
+      provider: 'mock',
+      model: 'mock-deterministic-v1',
+      rawText: JSON.stringify({
+        topicEvaluations: topicIndices.map((idx) => ({
+          topicIndex: idx,
+          axes: {
+            technical: {
+              evidence: `Ứng viên giải thích đúng các khái niệm cốt lõi ở chủ đề #${idx + 1} và nêu được cơ chế hoạt động.`,
+              score: 4,
+            },
+            structure: {
+              evidence: `Trình bày rõ ràng theo trình tự vấn đề → giải pháp ở chủ đề #${idx + 1}.`,
+              score: 4,
+            },
+            practical: {
+              evidence: `Có liên hệ thực tế với dự án trên CV ở chủ đề #${idx + 1}, cần bổ sung thêm kịch bản chịu tải/lỗi.`,
+              score: 3,
+            },
+          },
+          strengths: ['Nắm chắc nền tảng kỹ thuật và diễn đạt mạch lạc.'],
+          improvements: ['Bổ sung thêm cách xử lý edge case và đánh đổi (trade-off) trong thực tế.'],
+          idealAnswerOutline:
+            '1. Định nghĩa ngắn gọn cơ chế cốt lõi. 2. Cách áp dụng cụ thể trong dự án trên CV. 3. Xử lý lỗi, bảo mật và tối ưu hiệu năng.',
+        })),
+        overallFeedback:
+          'Ứng viên có nền tảng kỹ thuật tốt so với cấp độ mục tiêu, trình bày dễ hiểu. Nên luyện thêm phần phân tích trade-off và xử lý tình huống sự cố thực tế.',
+      }),
+      promptTokens: 610,
+      completionTokens: 380,
+    };
+  }
+
   throw new Error(`MockLlmAdapter does not support taskType: ${taskType}`);
 }
