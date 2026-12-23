@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Briefcase,
+  ChartLineUp,
   ShieldCheck,
   SignOut,
   TerminalWindow,
@@ -64,13 +65,22 @@ export function Navbar() {
               )}
 
               {user.role === 'candidate' ? (
-                <Link
-                  to="/workspaces"
-                  className="flex items-center gap-1.5 text-sm font-medium text-[#09090B] whitespace-nowrap"
-                >
-                  <Briefcase size={16} />
-                  <span>Workspaces</span>
-                </Link>
+                <div className="flex items-center gap-4">
+                  <Link
+                    to="/workspaces"
+                    className="flex items-center gap-1.5 text-sm font-medium text-[#09090B] hover:text-[#059669] whitespace-nowrap"
+                  >
+                    <Briefcase size={16} />
+                    <span>Workspaces</span>
+                  </Link>
+                  <Link
+                    to="/dashboard"
+                    className="flex items-center gap-1.5 text-sm font-medium text-[#09090B] hover:text-[#059669] whitespace-nowrap"
+                  >
+                    <ChartLineUp size={16} />
+                    <span>Tiến độ</span>
+                  </Link>
+                </div>
               ) : (
                 <Link
                   to="/admin"

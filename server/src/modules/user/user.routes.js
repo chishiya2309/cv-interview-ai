@@ -12,7 +12,9 @@ import { validate } from '../../middlewares/validate.middleware.js';
 import {
   changePasswordController,
   deleteAccountController,
+  getDataSummaryController,
   getMeController,
+  purgePrivacyDataController,
 } from './user.controller.js';
 
 export function createUserRouter() {
@@ -21,10 +23,17 @@ export function createUserRouter() {
   router.use(requireAuth, requireActiveAccount);
 
   router.get('/me', getMeController);
+  router.get('/me/data-summary', requireRole('candidate'), getDataSummaryController);
   router.patch(
     '/me/password',
     validate(changePasswordSchema),
     changePasswordController
+  );
+  router.delete(
+    '/me/privacy-data',
+    requireRole('candidate'),
+    validate(deleteAccountSchema),
+    purgePrivacyDataController
   );
   router.delete(
     '/me',

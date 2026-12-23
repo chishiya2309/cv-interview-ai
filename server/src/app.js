@@ -23,6 +23,7 @@ import {
   createInterviewRouter,
   createWorkspaceInterviewRouter,
 } from './modules/interview/interview.routes.js';
+import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 
 export function createApp() {
@@ -64,6 +65,7 @@ export function createApp() {
   );
   app.use('/api/v1/cvs', createCvRouter());
   app.use('/api/v1/interviews', createInterviewRouter());
+  app.use('/api/v1/dashboard', createDashboardRouter());
   app.use('/api/v1/admin', createAdminRouter());
 
   app.use(notFoundMiddleware);

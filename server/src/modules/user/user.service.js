@@ -8,7 +8,12 @@ import { JobWorkspace } from '../../models/JobWorkspace.model.js';
 import { CVVersion } from '../../models/CVVersion.model.js';
 import { InterviewSession } from '../../models/InterviewSession.model.js';
 import { EvaluationReport } from '../../models/EvaluationReport.model.js';
+import { AiTelemetryLog } from '../../models/AiTelemetryLog.model.js';
 import { AppError } from '../../utils/AppError.js';
+import {
+  countUserStorageArtifacts,
+  purgeUserStorageArtifacts,
+} from '../../utils/storageCleanup.service.js';
 import { getVietnamDateKey, getVietnamNextResetIso } from '../../utils/dateKey.js';
 import { DEFAULT_SYSTEM_CONFIG } from '../../seeds/seedInitialData.js';
 
@@ -114,10 +119,123 @@ export async function changeCurrentUserPassword({
   };
 }
 
+export async function getUserDataSummary(userId) {
+  const [
+    workspacesCount,
+    cvVersionsCount,
+    interviewSessionsCount,
+    evaluationReportsCount,
+    storedFilesOnDisk,
+  ] = await Promise.all([
+    JobWorkspace.countDocuments({ userId }),
+    CVVersion.countDocuments({ userId }),
+    InterviewSession.countDocuments({ userId }),
+    EvaluationReport.countDocuments({ userId }),
+    countUserStorageArtifacts(userId),
+  ]);
+
+  return {
+    workspacesCount,
+    cvVersionsCount,
+    interviewSessionsCount,
+    evaluationReportsCount,
+    storedFilesOnDisk,
+    pdfStorageMode: 'RAM_ONLY',
+  };
+}
+
+export async function purgeCurrentUserPrivacyData({ userId, password, force }) {
+  const user = await User.findById(userId).select('+passwordHash');
+  if (!user) {
+    throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy tài khoản.');
+  }
+
+  const valid = await bcrypt.compare(password, user.passwordHash);
+  if (!valid) {
+    throw new AppError(
+      401,
+      'INVALID_CREDENTIALS',
+      'Mật khẩu xác nhận không chính xác.'
+    );
+  }
+
+  if (!force) {
+    const activeSession = await InterviewSession.findOne({
+      userId,
+      isActive: true,
+    }).lean();
+    if (activeSession) {
+      throw new AppError(
+        409,
+        'ACTIVE_INTERVIEW_EXISTS',
+        'Bạn đang có 1 phiên phỏng vấn chưa hoàn tất. Xóa toàn bộ dữ liệu riêng tư sẽ hủy luôn phiên này.',
+        { activeSessionId: activeSession._id.toString() }
+      );
+    }
+  }
+
+  const deletedCounts = {
+    evaluationReports: 0,
+    interviewSessions: 0,
+    cvVersions: 0,
+    workspaces: 0,
+    filesDeleted: 0,
+  };
+
+  const runDeletes = async (session = null) => {
+    const opts = session ? { session } : {};
+    deletedCounts.evaluationReports = (
+      await EvaluationReport.deleteMany({ userId }, opts)
+    ).deletedCount;
+    deletedCounts.interviewSessions = (
+      await InterviewSession.deleteMany({ userId }, opts)
+    ).deletedCount;
+    deletedCounts.cvVersions = (await CVVersion.deleteMany({ userId }, opts)).deletedCount;
+    deletedCounts.workspaces = (
+      await JobWorkspace.deleteMany({ userId }, opts)
+    ).deletedCount;
+  };
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await runDeletes(session);
+    });
+  } catch (err) {
+    if (
+      err?.codeName === 'IllegalOperation' ||
+      err?.message?.includes('Transaction numbers are only allowed')
+    ) {
+      await runDeletes(null);
+    } else {
+      throw err;
+    }
+  } finally {
+    await session.endSession();
+  }
+
+  const storageResult = await purgeUserStorageArtifacts(userId);
+  deletedCounts.filesDeleted = storageResult.filesDeleted;
+
+  return {
+    message:
+      'Đã xóa vĩnh viễn toàn bộ dữ liệu CV, Không gian ứng tuyển, Phỏng vấn và Báo cáo. Tài khoản đăng nhập của bạn vẫn được giữ nguyên.',
+    deletedCounts,
+  };
+}
+
 export async function deleteCurrentUserAccount({ userId, password, force }) {
   const user = await User.findById(userId).select('+passwordHash');
   if (!user) {
     throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy tài khoản.');
+  }
+
+  if (user.role === 'admin') {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Không thể tự xóa tài khoản quản trị viên.'
+    );
   }
 
   const valid = await bcrypt.compare(password, user.passwordHash);
@@ -152,6 +270,8 @@ export async function deleteCurrentUserAccount({ userId, password, force }) {
     await JobWorkspace.deleteMany({ userId }, opts);
     await RefreshToken.deleteMany({ userId }, opts);
     await DailyQuotaUsage.deleteMany({ userId }, opts);
+    // Anonymize telemetry logs (Right to be Forgotten while preserving aggregate technical metrics)
+    await AiTelemetryLog.updateMany({ userId }, { $set: { userId: null } }, opts);
     await User.deleteOne({ _id: userId }, opts);
   };
 
@@ -173,4 +293,6 @@ export async function deleteCurrentUserAccount({ userId, password, force }) {
   } finally {
     await session.endSession();
   }
+
+  await purgeUserStorageArtifacts(userId);
 }
