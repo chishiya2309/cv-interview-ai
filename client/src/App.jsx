@@ -13,6 +13,7 @@ import { CvComparePage } from './pages/CvComparePage.jsx';
 import { InterviewRoomPage } from './pages/InterviewRoomPage.jsx';
 import { InterviewScorecardPage } from './pages/InterviewScorecardPage.jsx';
 import { AdminDashboardPage } from './pages/AdminDashboardPage.jsx';
+import { CandidateDashboardPage } from './pages/CandidateDashboardPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
 
 export function App() {
@@ -25,6 +26,14 @@ export function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['candidate']}>
+                  <CandidateDashboardPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/workspaces"
               element={
