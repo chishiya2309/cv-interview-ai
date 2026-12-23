@@ -25,6 +25,24 @@ import {
   INTERVIEW_SCORECARD_JSON_SCHEMA,
 } from '../prompts/v1.0/interviewScorecard.prompt.js';
 
+function compactCvForInterviewInit(parsedData = {}) {
+  return {
+    summary: (parsedData.summary || '').slice(0, 350),
+    skills: (parsedData.skills || []).slice(0, 25),
+    projects: (parsedData.projects || []).slice(0, 4).map((p) => ({
+      name: p.name,
+      role: p.role,
+      techStack: (p.techStack || []).slice(0, 8),
+      highlights: (p.highlights || []).slice(0, 2).map((h) => h.slice(0, 220)),
+    })),
+    experiences: (parsedData.experiences || []).slice(0, 3).map((e) => ({
+      company: e.company,
+      title: e.title,
+      duration: e.duration,
+    })),
+  };
+}
+
 export async function orchestrateInterviewInit({
   userId,
   targetLevel,
@@ -32,17 +50,17 @@ export async function orchestrateInterviewInit({
   jdText,
   missingRequiredSkills = [],
 }) {
-  const maskedCv = maskParsedCvDataInRam(parsedData);
-  const maskedJd = maskPiiInRam(jdText);
-  const cvJson = JSON.stringify(maskedCv, null, 2);
+  const maskedCv = maskParsedCvDataInRam(compactCvForInterviewInit(parsedData));
+  const maskedJd = maskPiiInRam((jdText || '').slice(0, 2200));
+  const cvJson = JSON.stringify(maskedCv);
   const injection = detectPromptInjection(`${cvJson}\n${maskedJd}`);
 
   const userPrompt = [
     `Cấp độ ứng tuyển (targetLevel): ${targetLevel}`,
     missingRequiredSkills.length > 0
-      ? `Kỹ năng JD còn thiếu từ bước phân tích CV: ${missingRequiredSkills.join(', ')}`
+      ? `Kỹ năng JD còn thiếu từ bước phân tích CV: ${missingRequiredSkills.slice(0, 8).join(', ')}`
       : 'Kỹ năng JD cơ bản đã khớp trên CV.',
-    'Dữ liệu CV ứng viên (đã che mờ PII):',
+    'Tóm tắt CV ứng viên (đã che mờ PII):',
     wrapUntrustedXml('candidate_cv_data', cvJson),
     'Mô tả công việc (JD):',
     wrapUntrustedXml('job_description_data', maskedJd),
@@ -55,7 +73,7 @@ export async function orchestrateInterviewInit({
     userPrompt,
     jsonSchema: INTERVIEW_INIT_JSON_SCHEMA,
     zodSchema: interviewInitLlmSchema,
-    timeoutMs: 60_000,
+    timeoutMs: 90_000,
     injectionSuspected: injection.suspected,
   });
 
