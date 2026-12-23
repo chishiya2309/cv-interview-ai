@@ -81,9 +81,13 @@ export function Navbar() {
                 </Link>
               )}
 
-              <span className="hidden text-sm text-[#52525B] sm:inline whitespace-nowrap">
+              <Link
+                to="/profile"
+                className="hidden text-sm font-medium text-[#52525B] transition-colors hover:text-[#09090B] hover:underline sm:inline whitespace-nowrap"
+                title="Xem hồ sơ, hạn mức ngày & đổi mật khẩu"
+              >
                 {user.fullName}
-              </span>
+              </Link>
 
               <button
                 type="button"
