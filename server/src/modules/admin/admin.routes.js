@@ -1,88 +1,66 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { objectIdSchema } from '@cv-ai/shared/schemas/common.schema.js';
-import { User } from '../../models/User.model.js';
-import { RefreshToken } from '../../models/RefreshToken.model.js';
 import {
   requireActiveAccount,
   requireAuth,
 } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/rbac.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
-import { AppError } from '../../utils/AppError.js';
-import { sendSuccess } from '../../utils/response.js';
+import {
+  createSampleJdController,
+  deleteSampleJdController,
+  getConfigController,
+  healthController,
+  listSampleJdsController,
+  listUsersController,
+  observabilityController,
+  updateGlobalQuotasController,
+  updateGlobalRubricsController,
+  updateSampleJdController,
+  updateUserQuotaController,
+  updateUserStatusController,
+} from './admin.controller.js';
 
 const userParamsSchema = z.object({ userId: objectIdSchema });
-const updateStatusSchema = z.object({
-  status: z.enum(['active', 'locked']),
-  lockReason: z.string().trim().max(300).nullable().optional(),
-});
+const sampleJdParamsSchema = z.object({ sampleJdId: objectIdSchema });
 
 export function createAdminRouter() {
   const router = Router();
 
-  // Strict RBAC: candidate tokens are immediately rejected with 403 FORBIDDEN_ROLE
+  // Strict RBAC: candidate tokens are immediately rejected with 403 FORBIDDEN_ROLE (NFR-03)
   router.use(requireAuth, requireActiveAccount, requireRole('admin'));
 
-  router.get('/health', (req, res) => {
-    return sendSuccess(res, 200, {
-      status: 'ok',
-      adminId: req.user.id,
-      zeroPiiEnforced: true,
-    });
-  });
+  router.get('/health', healthController);
+  router.get('/observability', observabilityController);
 
-  // Immediate account lock/unlock + refresh token revocation (FR-A01, EC-QTA-07)
+  router.get('/users', listUsersController);
   router.patch(
     '/users/:userId/status',
     validate(userParamsSchema, 'params'),
-    validate(updateStatusSchema),
-    async (req, res, next) => {
-      try {
-        const { userId } = req.params;
-        const { status, lockReason } = req.body;
+    updateUserStatusController
+  );
+  router.patch(
+    '/users/:userId/quota',
+    validate(userParamsSchema, 'params'),
+    updateUserQuotaController
+  );
 
-        if (userId === req.user.id) {
-          throw new AppError(
-            400,
-            'VALIDATION_ERROR',
-            'Không thể tự khóa tài khoản quản trị viên của chính mình.'
-          );
-        }
+  router.get('/config', getConfigController);
+  router.put('/config/quotas', updateGlobalQuotasController);
+  router.put('/config/rubrics', updateGlobalRubricsController);
 
-        const user = await User.findByIdAndUpdate(
-          userId,
-          {
-            status,
-            lockReason: status === 'locked' ? lockReason || null : null,
-          },
-          { new: true }
-        );
-
-        if (!user) {
-          throw new AppError(
-            404,
-            'RESOURCE_NOT_FOUND',
-            'Không tìm thấy tài khoản người dùng.'
-          );
-        }
-
-        if (status === 'locked') {
-          await RefreshToken.deleteMany({ userId });
-        }
-
-        return sendSuccess(res, 200, {
-          id: user._id.toString(),
-          fullName: user.fullName,
-          email: user.email,
-          role: user.role,
-          status: user.status,
-          lockReason: user.lockReason,
-        });
-      } catch (err) {
-        return next(err);
-      }
-    }
+  router.get('/sample-jds', listSampleJdsController);
+  router.post('/sample-jds', createSampleJdController);
+  router.patch(
+    '/sample-jds/:sampleJdId',
+    validate(sampleJdParamsSchema, 'params'),
+    updateSampleJdController
+  );
+  router.delete(
+    '/sample-jds/:sampleJdId',
+    validate(sampleJdParamsSchema, 'params'),
+    deleteSampleJdController
   );
 
   return router;

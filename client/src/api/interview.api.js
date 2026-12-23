@@ -20,7 +20,7 @@ export async function startInterviewApi(cvVersionId) {
   const res = await axiosClient.post(
     '/interviews',
     { cvVersionId },
-    { timeout: 90_000 }
+    { timeout: 105_000 }
   );
   return res.data.data;
 }

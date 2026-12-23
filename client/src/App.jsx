@@ -12,7 +12,7 @@ import { CvReportPage } from './pages/CvReportPage.jsx';
 import { CvComparePage } from './pages/CvComparePage.jsx';
 import { InterviewRoomPage } from './pages/InterviewRoomPage.jsx';
 import { InterviewScorecardPage } from './pages/InterviewScorecardPage.jsx';
-import { AdminPlaceholderPage } from './pages/AdminPlaceholderPage.jsx';
+import { AdminDashboardPage } from './pages/AdminDashboardPage.jsx';
 
 export function App() {
   return (
@@ -84,7 +84,7 @@ export function App() {
               path="/admin"
               element={
                 <ProtectedRoute allowedRoles={['admin']}>
-                  <AdminPlaceholderPage />
+                  <AdminDashboardPage />
                 </ProtectedRoute>
               }
             />

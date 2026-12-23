@@ -56,10 +56,31 @@ export const endInterviewSchema = z.object({
 // LLM Structured Output Schemas (AI_ARCHITECTURE.md §4.3)
 // ---------------------------------------------------------------------------
 
+function normalizeTopicTag(raw) {
+  if (typeof raw !== 'string') return raw;
+  const trimmed = raw.trim();
+  if (INTERVIEW_TOPIC_TAGS.includes(trimmed)) return trimmed;
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('sql') || lower.includes('data') || lower.includes('db') || lower.includes('warehouse') || lower.includes('etl') || lower.includes('bi')) {
+    return 'Database';
+  }
+  if (lower.includes('api') || lower.includes('rest') || lower.includes('http')) return 'REST API';
+  if (lower.includes('auth') || lower.includes('sec') || lower.includes('jwt')) return 'Auth/Security';
+  if (lower.includes('react') || lower.includes('front') || lower.includes('ui')) return 'Frontend/React';
+  if (lower.includes('node') || lower.includes('js') || lower.includes('javascript') || lower.includes('typescript')) return 'JavaScript/Node.js';
+  if (lower.includes('algo') || lower.includes('dsa') || lower.includes('oop')) return 'DSA & CS Fundamentals';
+  if (lower.includes('test') || lower.includes('qa')) return 'Testing & QA';
+  if (lower.includes('devops') || lower.includes('docker') || lower.includes('cloud') || lower.includes('deploy') || lower.includes('ci')) return 'DevOps & Deployment';
+  if (lower.includes('git')) return 'Git & Workflow';
+  if (lower.includes('perf') || lower.includes('cache') || lower.includes('redis') || lower.includes('opt')) return 'Performance & Caching';
+  if (lower.includes('system') || lower.includes('scal') || lower.includes('analytic') || lower.includes('pipeline')) return 'System Thinking';
+  return 'Project Architecture';
+}
+
 export const interviewPlanItemLlmSchema = z.object({
   topicIndex: z.number().int().min(0).max(4),
   topicName: z.string().trim().min(5).max(160),
-  topicTag: z.enum(INTERVIEW_TOPIC_TAGS),
+  topicTag: z.preprocess(normalizeTopicTag, z.enum(INTERVIEW_TOPIC_TAGS)),
   sourceAnchor: z.string().trim().min(2).max(160),
 });
 

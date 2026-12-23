@@ -383,10 +383,63 @@ export function CvDraftEditorPage() {
                 Chưa có kinh nghiệm công ty (hoàn toàn bình thường với cấp độ Intern).
               </p>
             ) : (
-              <ul className="mt-3 space-y-2 text-xs text-[#09090B]">
+              <ul className="mt-3 space-y-2.5 text-xs text-[#09090B]">
                 {parsedData.experiences.map((exp, idx) => (
-                  <li key={idx} className="border-b border-[#F4F4F5] pb-2 last:border-0">
-                    <strong>{exp.title}</strong> — {exp.company} ({exp.duration})
+                  <li
+                    key={idx}
+                    className="flex items-start justify-between gap-2 border-b border-[#F4F4F5] pb-2.5 last:border-0"
+                  >
+                    <div className="min-w-0 flex-1 leading-relaxed">
+                      <strong>{exp.title}</strong> — {exp.company}
+                      {exp.duration ? ` (${exp.duration})` : ''}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateLocalData((prev) => {
+                            const target = prev.experiences[idx];
+                            const alreadyInProjects = prev.projects.some(
+                              (p) =>
+                                p.name.trim().toLowerCase() ===
+                                (target.company || '').trim().toLowerCase()
+                            );
+                            return {
+                              ...prev,
+                              experiences: prev.experiences.filter((_, i) => i !== idx),
+                              projects: alreadyInProjects
+                                ? prev.projects
+                                : [
+                                    ...prev.projects,
+                                    {
+                                      name: target.company || 'Dự án mới',
+                                      role: target.title || '',
+                                      techStack: [],
+                                      highlights: target.highlights || [],
+                                    },
+                                  ],
+                            };
+                          })
+                        }
+                        title="Chuyển mục này sang phần Dự án / Đồ án"
+                        className="rounded-[2px] border border-[#E4E4E7] px-2 py-1 text-[11px] font-medium text-[#52525B] hover:border-[#059669] hover:text-[#047857]"
+                      >
+                        Sang Dự án
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            experiences: prev.experiences.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        aria-label={`Xóa kinh nghiệm ${exp.company}`}
+                        className="rounded-[2px] border border-[#E4E4E7] p-1 text-[#52525B] hover:border-[#DC2626] hover:text-[#DC2626]"
+                      >
+                        <Trash size={13} />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

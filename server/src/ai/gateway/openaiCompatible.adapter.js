@@ -58,6 +58,19 @@ export async function callOpenAiCompatibleStructured({
       `OpenAI-compatible provider HTTP ${response.status}: ${errorText.slice(0, 200)}`
     );
     err.status = response.status;
+    const retryAfterHeader = response.headers.get('retry-after');
+    if (retryAfterHeader) {
+      const seconds = Number(retryAfterHeader);
+      if (Number.isFinite(seconds) && seconds > 0) {
+        err.retryAfterMs = Math.round(seconds * 1000);
+      } else {
+        const parsedDate = Date.parse(retryAfterHeader);
+        if (!Number.isNaN(parsedDate)) {
+          const delta = parsedDate - Date.now();
+          if (delta > 0) err.retryAfterMs = delta;
+        }
+      }
+    }
     throw err;
   }
 
