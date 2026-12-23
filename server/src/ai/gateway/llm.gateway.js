@@ -130,6 +130,15 @@ export async function generateStructuredOutput({
   sleepFn = null,
   providerFn = null,
 }) {
+  // Hard architectural invariant (Verification Gate 3): 100% of LLM calls MUST pass through Zod
+  if (!zodSchema || typeof zodSchema.safeParse !== 'function') {
+    throw new AppError(
+      500,
+      'INTERNAL_SERVER_ERROR',
+      'Thiếu lược đồ kiểm chứng Zod (zodSchema) cho lệnh gọi LLM.'
+    );
+  }
+
   const startedAt = Date.now();
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;

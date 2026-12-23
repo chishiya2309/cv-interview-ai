@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChatCircleDots,
   CheckCircle,
+  UploadSimple,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { getCvDetailApi } from '../api/cv.api.js';
@@ -12,6 +13,7 @@ import { extractApiError } from '../api/axiosClient.js';
 import { useAuth } from '../context/useAuth.js';
 import { RewriteSuggestionCard } from '../components/RewriteSuggestionCard.jsx';
 import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
+import { CvUploadModal } from '../components/CvUploadModal.jsx';
 
 const CRITERIA_LABELS = {
   C1: 'Độ khớp công nghệ cốt lõi (Core Stack & JD Alignment)',
@@ -30,6 +32,7 @@ export function CvReportPage() {
   const [error, setError] = useState(null);
   const [startingInterview, setStartingInterview] = useState(false);
   const [interviewError, setInterviewError] = useState(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const handleStartInterview = async () => {
     setInterviewError(null);
@@ -131,6 +134,15 @@ export function CvReportPage() {
                 <span>Luyện phỏng vấn từ CV này →</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#09090B] bg-white px-3.5 py-2 text-xs font-semibold text-[#09090B] hover:bg-[#09090B] hover:text-white"
+            >
+              <UploadSimple size={14} weight="bold" />
+              <span>Tải CV phiên bản mới (v{cv.versionNumber + 1})</span>
+            </button>
           </div>
           {interviewError && (
             <p className="mt-2 text-xs font-medium text-[#DC2626]">{interviewError}</p>
@@ -186,6 +198,31 @@ export function CvReportPage() {
         {/* Right: Skills Gap Map */}
         <aside className="space-y-4 lg:col-span-5">
           <h2 className="text-lg font-bold text-[#09090B]">Bản đồ Khoảng trống Kỹ năng</h2>
+
+          {(() => {
+            const matchedCount = cvAnalysis.matchedSkills.length;
+            const missingReqCount = cvAnalysis.missingSkills.required.length;
+            const totalCore = matchedCount + missingReqCount;
+            const matchPct = totalCore > 0 ? Math.round((matchedCount / totalCore) * 100) : 0;
+            return (
+              <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#09090B]">
+                    Tỷ lệ khớp kỹ năng cốt lõi
+                  </span>
+                  <span className="font-mono font-bold text-[#059669]">
+                    {matchedCount}/{totalCore} ({matchPct}%)
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-[2px] bg-[#E4E4E7]">
+                  <div
+                    className={`h-full ${matchPct >= 75 ? 'bg-[#059669]' : matchPct >= 50 ? 'bg-[#D97706]' : 'bg-[#DC2626]'}`}
+                    style={{ width: `${matchPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#047857]">
@@ -261,6 +298,15 @@ export function CvReportPage() {
           </div>
         </section>
       )}
+      <CvUploadModal
+        isOpen={uploadOpen}
+        workspaceId={cv.workspaceId}
+        onClose={() => setUploadOpen(false)}
+        onParsed={(result) => {
+          setUploadOpen(false);
+          navigate(`/cvs/${result.cv.id}/draft`);
+        }}
+      />
     </main>
   );
 }

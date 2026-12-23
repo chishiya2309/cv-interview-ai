@@ -3,12 +3,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CheckCircle,
+  Code,
   FloppyDisk,
+  ListBullets,
   Plus,
   Sparkle,
   Trash,
   WarningCircle,
 } from '@phosphor-icons/react';
+import { parsedCvDataSchema } from '@cv-ai/shared/schemas/cv.schema.js';
 import { useCvDraft } from '../hooks/useCvDraft.js';
 import { useAuth } from '../context/useAuth.js';
 import { extractApiError } from '../api/axiosClient.js';
@@ -35,6 +38,9 @@ export function CvDraftEditorPage() {
   const [statusMsg, setStatusMsg] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [editorMode, setEditorMode] = useState('form'); // 'form' | 'json'
+  const [rawJsonText, setRawJsonText] = useState('');
+  const [jsonError, setJsonError] = useState(null);
 
   if (isLoading) {
     return (
@@ -85,7 +91,39 @@ export function CvDraftEditorPage() {
     setNewSkill('');
   };
 
+  const handleSwitchToJson = () => {
+    setRawJsonText(JSON.stringify(parsedData, null, 2));
+    setJsonError(null);
+    setEditorMode('json');
+  };
+
+  const handleApplyRawJson = (switchBackToForm = false) => {
+    setJsonError(null);
+    let parsed;
+    try {
+      parsed = JSON.parse(rawJsonText);
+    } catch (err) {
+      setJsonError(`Lỗi cú pháp JSON: ${err.message}`);
+      return false;
+    }
+    const validated = parsedCvDataSchema.safeParse(parsed);
+    if (!validated.success) {
+      const firstIssue = validated.error.issues[0];
+      const pathStr = firstIssue?.path?.length ? `${firstIssue.path.join('.')}: ` : '';
+      setJsonError(`Dữ liệu không đúng lược đồ CV (${pathStr}${firstIssue?.message || ''})`);
+      return false;
+    }
+    updateLocalData(() => validated.data);
+    setRawJsonText(JSON.stringify(validated.data, null, 2));
+    setStatusMsg({ type: 'success', text: 'Đã áp dụng JSON hợp lệ vào bản nháp.' });
+    if (switchBackToForm) {
+      setEditorMode('form');
+    }
+    return true;
+  };
+
   const handleSaveDraft = async () => {
+    if (editorMode === 'json' && !handleApplyRawJson(false)) return;
     setStatusMsg(null);
     setIsSaving(true);
     try {
@@ -99,6 +137,7 @@ export function CvDraftEditorPage() {
   };
 
   const handleConfirmAnalyze = async () => {
+    if (editorMode === 'json' && !handleApplyRawJson(false)) return;
     setStatusMsg(null);
     setIsAnalyzing(true);
     try {
@@ -196,7 +235,84 @@ export function CvDraftEditorPage() {
         </div>
       )}
 
-      <div className="mt-6 space-y-6">
+      {/* Mode Switcher: Visual Form vs Quick JSON */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-[2px] border border-[#E4E4E7] bg-white p-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (editorMode === 'json') {
+                handleApplyRawJson(true);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-[2px] px-3 py-1.5 text-xs font-semibold transition-colors ${
+              editorMode === 'form'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B]'
+            }`}
+          >
+            <ListBullets size={14} />
+            <span>Biểu mẫu trực quan</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSwitchToJson}
+            className={`inline-flex items-center gap-1.5 rounded-[2px] px-3 py-1.5 text-xs font-semibold transition-colors ${
+              editorMode === 'json'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B]'
+            }`}
+          >
+            <Code size={14} />
+            <span>JSON nhanh (Dev)</span>
+          </button>
+        </div>
+
+        <p className="font-mono text-[11px] text-[#52525B]">
+          Tự động lưu nháp trên trình duyệt · Không tốn lượt chấm
+        </p>
+      </div>
+
+      {editorMode === 'json' ? (
+        <section className="mt-4 rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#09090B]">
+                Hiệu chỉnh nhanh JSON sau khi bóc tách
+              </h2>
+              <p className="text-xs text-[#52525B]">
+                Kiểm tra cú pháp và lược đồ Zod (<code>summary</code>, <code>skills</code>, <code>projects</code>, <code>experiences</code>, <code>education</code>) trước khi áp dụng.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleApplyRawJson(false)}
+              className="rounded-[2px] bg-[#059669] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#047857]"
+            >
+              Kiểm tra &amp; Áp dụng JSON
+            </button>
+          </div>
+
+          {jsonError && (
+            <div className="mt-3 flex items-center gap-2 rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] px-3 py-2 text-xs text-[#DC2626]">
+              <WarningCircle size={15} />
+              <span>{jsonError}</span>
+            </div>
+          )}
+
+          <textarea
+            rows={22}
+            spellCheck={false}
+            value={rawJsonText}
+            onChange={(e) => {
+              setRawJsonText(e.target.value);
+              setJsonError(null);
+            }}
+            className="mt-3 w-full rounded-[2px] border border-[#D4D4D8] bg-[#FAFAFA] p-3 font-mono text-xs leading-relaxed text-[#09090B] focus:border-[#059669] focus:bg-white focus:outline-none"
+          />
+        </section>
+      ) : (
+      <div className="mt-4 space-y-6">
         {/* Block 1: Summary */}
         <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
           <label htmlFor="draft-summary" className="block text-sm font-bold text-[#09090B]">
@@ -372,28 +488,56 @@ export function CvDraftEditorPage() {
           </div>
         </section>
 
-        {/* Block 4 & 5: Experiences & Education summary */}
+        {/* Block 4 & 5: Editable Experiences & Education */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
-            <h2 className="text-sm font-bold text-[#09090B]">
-              4. Kinh nghiệm làm việc ({parsedData.experiences.length})
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#09090B]">
+                4. Kinh nghiệm làm việc ({parsedData.experiences.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() =>
+                  updateLocalData((prev) => ({
+                    ...prev,
+                    experiences: [
+                      ...prev.experiences,
+                      { company: 'Tên công ty / tổ chức', title: 'Intern / Developer', duration: '', highlights: [] },
+                    ],
+                  }))
+                }
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#E4E4E7] px-2.5 py-1 text-xs font-medium text-[#09090B] hover:border-[#09090B]"
+              >
+                <Plus size={12} />
+                <span>Thêm</span>
+              </button>
+            </div>
             {parsedData.experiences.length === 0 ? (
               <p className="mt-2 text-xs text-[#52525B]">
                 Chưa có kinh nghiệm công ty (hoàn toàn bình thường với cấp độ Intern).
               </p>
             ) : (
-              <ul className="mt-3 space-y-2.5 text-xs text-[#09090B]">
+              <div className="mt-3 space-y-3">
                 {parsedData.experiences.map((exp, idx) => (
-                  <li
+                  <div
                     key={idx}
-                    className="flex items-start justify-between gap-2 border-b border-[#F4F4F5] pb-2.5 last:border-0"
+                    className="space-y-2 rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] p-3"
                   >
-                    <div className="min-w-0 flex-1 leading-relaxed">
-                      <strong>{exp.title}</strong> — {exp.company}
-                      {exp.duration ? ` (${exp.duration})` : ''}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={exp.company || ''}
+                        onChange={(e) =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            experiences: prev.experiences.map((item, i) =>
+                              i === idx ? { ...item, company: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        placeholder="Tên công ty / tổ chức"
+                        className="flex-1 rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs font-semibold text-[#09090B]"
+                      />
                       <button
                         type="button"
                         onClick={() =>
@@ -422,7 +566,7 @@ export function CvDraftEditorPage() {
                           })
                         }
                         title="Chuyển mục này sang phần Dự án / Đồ án"
-                        className="rounded-[2px] border border-[#E4E4E7] px-2 py-1 text-[11px] font-medium text-[#52525B] hover:border-[#059669] hover:text-[#047857]"
+                        className="rounded-[2px] border border-[#E4E4E7] bg-white px-2 py-1 text-[11px] font-medium text-[#52525B] hover:border-[#059669] hover:text-[#047857]"
                       >
                         Sang Dự án
                       </button>
@@ -435,36 +579,159 @@ export function CvDraftEditorPage() {
                           }))
                         }
                         aria-label={`Xóa kinh nghiệm ${exp.company}`}
-                        className="rounded-[2px] border border-[#E4E4E7] p-1 text-[#52525B] hover:border-[#DC2626] hover:text-[#DC2626]"
+                        className="rounded-[2px] border border-[#E4E4E7] bg-white p-1 text-[#52525B] hover:border-[#DC2626] hover:text-[#DC2626]"
                       >
                         <Trash size={13} />
                       </button>
                     </div>
-                  </li>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={exp.title || ''}
+                        onChange={(e) =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            experiences: prev.experiences.map((item, i) =>
+                              i === idx ? { ...item, title: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        placeholder="Chức danh (VD: Backend Intern)"
+                        className="rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={exp.duration || ''}
+                        onChange={(e) =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            experiences: prev.experiences.map((item, i) =>
+                              i === idx ? { ...item, duration: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        placeholder="Thời gian (VD: 06/2025 - 09/2025)"
+                        className="rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs"
+                      />
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
 
           <section className="rounded-[2px] border border-[#E4E4E7] bg-white p-5">
-            <h2 className="text-sm font-bold text-[#09090B]">
-              5. Học vấn ({parsedData.education.length})
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#09090B]">
+                5. Học vấn ({parsedData.education.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() =>
+                  updateLocalData((prev) => ({
+                    ...prev,
+                    education: [
+                      ...prev.education,
+                      { school: 'Tên trường đại học', major: 'Công nghệ Thông tin', gpa: '', period: '' },
+                    ],
+                  }))
+                }
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#E4E4E7] px-2.5 py-1 text-xs font-medium text-[#09090B] hover:border-[#09090B]"
+              >
+                <Plus size={12} />
+                <span>Thêm</span>
+              </button>
+            </div>
             {parsedData.education.length === 0 ? (
               <p className="mt-2 text-xs text-[#52525B]">Chưa trích xuất được thông tin học vấn.</p>
             ) : (
-              <ul className="mt-3 space-y-2 text-xs text-[#09090B]">
+              <div className="mt-3 space-y-3">
                 {parsedData.education.map((ed, idx) => (
-                  <li key={idx} className="border-b border-[#F4F4F5] pb-2 last:border-0">
-                    <strong>{ed.school}</strong> — {ed.major}
-                    {ed.gpa ? ` · GPA: ${ed.gpa}` : ''} ({ed.period})
-                  </li>
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] p-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={ed.school || ''}
+                        onChange={(e) =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            education: prev.education.map((item, i) =>
+                              i === idx ? { ...item, school: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        placeholder="Tên trường"
+                        className="flex-1 rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs font-semibold text-[#09090B]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            education: prev.education.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        aria-label={`Xóa học vấn ${ed.school}`}
+                        className="rounded-[2px] border border-[#E4E4E7] bg-white p-1 text-[#52525B] hover:border-[#DC2626] hover:text-[#DC2626]"
+                      >
+                        <Trash size={13} />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={ed.major || ''}
+                      onChange={(e) =>
+                        updateLocalData((prev) => ({
+                          ...prev,
+                          education: prev.education.map((item, i) =>
+                            i === idx ? { ...item, major: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder="Chuyên ngành"
+                      className="w-full rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={ed.gpa || ''}
+                        onChange={(e) =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            education: prev.education.map((item, i) =>
+                              i === idx ? { ...item, gpa: e.target.value || null } : item
+                            ),
+                          }))
+                        }
+                        placeholder="GPA (VD: 3.57/4.0)"
+                        className="rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={ed.period || ''}
+                        onChange={(e) =>
+                          updateLocalData((prev) => ({
+                            ...prev,
+                            education: prev.education.map((item, i) =>
+                              i === idx ? { ...item, period: e.target.value } : item
+                            ),
+                          }))
+                        }
+                        placeholder="Niên khóa (VD: 2023-2027)"
+                        className="rounded-[2px] border border-[#D4D4D8] bg-white px-2 py-1 text-xs"
+                      />
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         </div>
       </div>
+      )}
     </main>
   );
 }
