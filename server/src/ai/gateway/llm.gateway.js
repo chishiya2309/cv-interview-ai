@@ -5,19 +5,56 @@ import { callOpenAiCompatibleStructured } from './openaiCompatible.adapter.js';
 import { callMockStructured } from './mock.adapter.js';
 import { recordAiTelemetry } from './telemetry.logger.js';
 
-const RETRY_DELAYS_MS = [1000, 3000];
+export const RETRY_BASE_DELAYS_MS = [1000, 2000, 4000];
+export const MAX_RETRY_AFTER_MS = 10_000;
+export const MAX_JITTER_MS = 250;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isRetryableProviderError(err) {
-  const status = err?.status || err?.statusCode || err?.code;
-  if ([429, 500, 502, 503, 504].includes(Number(status))) {
+/**
+ * Compute Exponential Backoff delay with jitter (1s -> 2s -> 4s + 0..250ms),
+ * prioritizing upstream HTTP 429 Retry-After header when provided (capped at 10s).
+ */
+export function computeBackoffDelayMs(
+  attempt,
+  retryAfterMs = null,
+  randomFn = Math.random
+) {
+  if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    return Math.min(Math.round(retryAfterMs), MAX_RETRY_AFTER_MS);
+  }
+  const base =
+    RETRY_BASE_DELAYS_MS[attempt] ??
+    RETRY_BASE_DELAYS_MS[RETRY_BASE_DELAYS_MS.length - 1];
+  const jitter = Math.floor(randomFn() * (MAX_JITTER_MS + 1));
+  return base + jitter;
+}
+
+export function isRetryableProviderError(err) {
+  const status = Number(err?.status || err?.statusCode || err?.code);
+  if ([429, 500, 502, 503, 504].includes(status)) {
     return true;
   }
   const msg = String(err?.message || '').toLowerCase();
   return msg.includes('429') || msg.includes('rate limit') || msg.includes('overloaded');
+}
+
+export function classifyTelemetryErrorCode(err) {
+  if (err instanceof AppError) {
+    if (err.code === 'AI_TIMEOUT') return '504_TIMEOUT';
+    return err.code;
+  }
+  const status = Number(err?.status || err?.statusCode || err?.code);
+  if (status === 429) return '429_RATE_LIMIT';
+  if ([500, 502, 503, 504].includes(status)) return '500_PROVIDER_ERROR';
+  const msg = String(err?.message || '').toLowerCase();
+  if (msg.includes('429') || msg.includes('rate limit')) return '429_RATE_LIMIT';
+  if (msg.includes('overloaded') || msg.includes('503') || msg.includes('500')) {
+    return '500_PROVIDER_ERROR';
+  }
+  return 'AI_PROVIDER_ERROR';
 }
 
 function resolveActiveProvider() {
@@ -90,6 +127,8 @@ export async function generateStructuredOutput({
   timeoutMs = 30_000,
   pdfExtractionOutcome = null,
   injectionSuspected = false,
+  sleepFn = null,
+  providerFn = null,
 }) {
   const startedAt = Date.now();
   let totalPromptTokens = 0;
@@ -101,18 +140,18 @@ export async function generateStructuredOutput({
 
   const callWithRetry = async (promptText) => {
     let lastErr = null;
-    for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+    for (let attempt = 0; attempt <= RETRY_BASE_DELAYS_MS.length; attempt += 1) {
       try {
-        const res = await invokeProviderWithTimeout(
-          {
-            taskType,
-            systemPrompt,
-            userPrompt: promptText,
-            jsonSchema,
-            inlinePdfBuffer,
-          },
-          timeoutMs
-        );
+        const invokeParams = {
+          taskType,
+          systemPrompt,
+          userPrompt: promptText,
+          jsonSchema,
+          inlinePdfBuffer,
+        };
+        const res = providerFn
+          ? await providerFn(invokeParams)
+          : await invokeProviderWithTimeout(invokeParams, timeoutMs);
         lastProvider = res.provider;
         lastModel = res.model;
         totalPromptTokens += res.promptTokens || 0;
@@ -123,9 +162,14 @@ export async function generateStructuredOutput({
         if (err instanceof AppError && err.code === 'AI_TIMEOUT') {
           throw err;
         }
-        if (attempt < RETRY_DELAYS_MS.length && isRetryableProviderError(err)) {
+        if (attempt < RETRY_BASE_DELAYS_MS.length && isRetryableProviderError(err)) {
           retryCount += 1;
-          await sleep(env.NODE_ENV === 'test' ? 10 : RETRY_DELAYS_MS[attempt]);
+          const delayMs = computeBackoffDelayMs(attempt, err?.retryAfterMs);
+          if (sleepFn) {
+            await sleepFn(delayMs);
+          } else {
+            await sleep(env.NODE_ENV === 'test' ? 10 : delayMs);
+          }
           continue;
         }
         throw err;
@@ -198,14 +242,7 @@ export async function generateStructuredOutput({
 
     return repairedValidated.data;
   } catch (err) {
-    const errorCode =
-      err instanceof AppError
-        ? err.code === 'AI_TIMEOUT'
-          ? '504_TIMEOUT'
-          : err.code
-        : isRetryableProviderError(err)
-          ? '429_RATE_LIMIT'
-          : 'AI_PROVIDER_ERROR';
+    const errorCode = classifyTelemetryErrorCode(err);
 
     await recordAiTelemetry({
       userId,

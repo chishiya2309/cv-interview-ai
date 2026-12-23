@@ -163,7 +163,7 @@ function RunningBitMascot() {
   );
 }
 
-export function AiProcessingOverlay({ mode = 'analyze' }) {
+function AiProcessingOverlayContent({ mode }) {
   const config = MODE_CONFIG[mode] || MODE_CONFIG.analyze;
   const [activeStep, setActiveStep] = useState(0);
   const [tipIndex, setTipIndex] = useState(() => Math.floor(Math.random() * IT_CAREER_TIPS.length));
@@ -270,6 +270,11 @@ export function AiProcessingOverlay({ mode = 'analyze' }) {
       </div>
     </div>
   );
+}
+
+export function AiProcessingOverlay({ isOpen = true, mode = 'analyze' }) {
+  if (!isOpen) return null;
+  return <AiProcessingOverlayContent mode={mode} />;
 }
 
 /**

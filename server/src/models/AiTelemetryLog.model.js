@@ -45,7 +45,6 @@ const aiTelemetryLogSchema = new mongoose.Schema(
 aiTelemetryLogSchema.index({ createdAt: -1, taskType: 1, status: 1 });
 aiTelemetryLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7776000 }); // 90 days TTL
 
-export const AiTelemetryLog = mongoose.model(
-  'AiTelemetryLog',
-  aiTelemetryLogSchema
-);
+export const AiTelemetryLog =
+  mongoose.models.AiTelemetryLog ||
+  mongoose.model('AiTelemetryLog', aiTelemetryLogSchema);
