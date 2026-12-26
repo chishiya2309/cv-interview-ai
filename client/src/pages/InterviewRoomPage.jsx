@@ -26,6 +26,7 @@ import {
   AiProcessingOverlay,
   BitThinkingBubble,
 } from '../components/AiProcessingOverlay.jsx';
+import { InterviewRoomSkeleton } from '../components/PageSkeleton.jsx';
 import { useAuth } from '../context/useAuth.js';
 
 function formatTimer(sec) {
@@ -261,11 +262,7 @@ export function InterviewRoomPage() {
   };
 
   if (isLoading) {
-    return (
-      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="h-96 animate-pulse rounded-[2px] border border-[#E4E4E7] bg-white p-6" />
-      </main>
-    );
+    return <InterviewRoomSkeleton />;
   }
 
   if (!session) {
