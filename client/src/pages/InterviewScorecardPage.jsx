@@ -22,15 +22,15 @@ const AXIS_LABELS = {
 };
 
 function AxisRadarChart({ axisAverages }) {
-  const cx = 130;
-  const cy = 112;
-  const maxR = 72;
+  const cx = 170;
+  const cy = 116;
+  const maxR = 66;
 
   // 3 vertices: Technical (top -90°), Structure (bottom-right 30°), Practical (bottom-left 150°)
   const angles = [
-    { key: 'technical', label: 'Kỹ thuật', deg: -90, dx: 0, dy: -12, anchor: 'middle' },
-    { key: 'structure', label: 'Cấu trúc', deg: 30, dx: 10, dy: 12, anchor: 'start' },
-    { key: 'practical', label: 'Thực tiễn', deg: 150, dx: -10, dy: 12, anchor: 'end' },
+    { key: 'technical', label: 'Kỹ thuật', deg: -90, dx: 0, dy: -14, anchor: 'middle' },
+    { key: 'structure', label: 'Cấu trúc', deg: 30, dx: 8, dy: 14, anchor: 'start' },
+    { key: 'practical', label: 'Thực tiễn', deg: 150, dx: -8, dy: 14, anchor: 'end' },
   ];
 
   const pointAt = (deg, ratio) => {
@@ -48,8 +48,8 @@ function AxisRadarChart({ axisAverages }) {
 
   return (
     <svg
-      viewBox="0 0 260 210"
-      className="mx-auto w-full max-w-[260px]"
+      viewBox="0 0 340 210"
+      className="mx-auto w-full max-w-[340px]"
       role="img"
       aria-label="Biểu đồ Radar 3 trục đánh giá phỏng vấn"
     >

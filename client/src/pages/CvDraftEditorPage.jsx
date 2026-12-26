@@ -213,11 +213,22 @@ export function CvDraftEditorPage() {
           <WarningCircle size={16} className="mt-0.5 shrink-0" />
           <div>
             <p className="font-semibold">Lưu ý từ đường ống bóc tách:</p>
-            <p className="mt-0.5">
-              {cv.extractionMeta.method === 'vision'
-                ? 'Phát hiện CV dạng ảnh hoặc lỗi font — đã dùng Vision AI đọc trực tiếp. Vui lòng rà lại tên dự án, kỹ năng và GPA trước khi chấm.'
-                : 'Phát hiện bố cục nhiều cột — vui lòng kiểm tra lại các gạch đầu dòng dự án đã xếp đúng mục chưa.'}
-            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {cv.extractionMeta.warnings.map((w, idx) => {
+                let text = w;
+                if (w === 'IMAGE_BASED_PDF_VISION_FALLBACK') {
+                  text =
+                    'Phát hiện CV dạng ảnh hoặc lỗi font — đã dùng Vision AI đọc trực tiếp. Vui lòng rà lại tên dự án, kỹ năng và GPA trước khi chấm.';
+                } else if (w === 'MULTI_COLUMN_LAYOUT' || w === 'MULTI_COLUMN_SUSPECTED') {
+                  text =
+                    'Phát hiện bố cục nhiều cột — vui lòng kiểm tra lại các gạch đầu dòng dự án đã xếp đúng mục chưa.';
+                } else if (w === 'PII_MASKED_BEFORE_LLM') {
+                  text =
+                    'Thông tin nhạy cảm (Email, SĐT, địa chỉ) đã được che mờ tự động trước khi gửi AI để bảo vệ quyền riêng tư.';
+                }
+                return <li key={`${w}-${idx}`}>{text}</li>;
+              })}
+            </ul>
           </div>
         </div>
       )}
