@@ -6,11 +6,33 @@ function getSpeechRecognitionCtor() {
 }
 
 /**
- * Bilingual Web Speech API hook (vi-VN / en-US) with:
- * - Graceful browser support detection
+ * Safely detaches all event handlers before stopping/aborting SpeechRecognition
+ * to prevent closure leaks and post-unmount callbacks.
+ */
+function teardownRecognition(rec, useAbort = false) {
+  if (!rec) return;
+  rec.onstart = null;
+  rec.onresult = null;
+  rec.onerror = null;
+  rec.onend = null;
+  try {
+    if (useAbort && typeof rec.abort === 'function') {
+      rec.abort();
+    } else {
+      rec.stop();
+    }
+  } catch {
+    // Ignore errors when instance is already stopped/aborted
+  }
+}
+
+/**
+ * Memory-safe Bilingual Web Speech API hook (vi-VN / en-US) with:
+ * - Explicit handler detachment + abort() on unmount (zero memory leaks)
+ * - isMountedRef guard preventing setState after unmount
+ * - Auto-pause when switching browser tabs (visibilitychange) for privacy
  * - Auto-resume if Chrome stops recognition during brief thinking pauses
- * - Separate interim transcript so typing/editing cursor never jumps
- * - Recording elapsed timer (seconds)
+ * - Separate interim transcript & recording elapsed timer
  */
 export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
   const [isSupported] = useState(() => Boolean(getSpeechRecognitionCtor()));
@@ -19,6 +41,7 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
   const [speechError, setSpeechError] = useState(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
+  const isMountedRef = useRef(true);
   const recognitionRef = useRef(null);
   const shouldStayListeningRef = useRef(false);
   const langRef = useRef(lang);
@@ -35,27 +58,45 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
   useEffect(() => {
     if (!isListening) return undefined;
     const timer = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+      if (isMountedRef.current) {
+        setElapsedSeconds((prev) => prev + 1);
+      }
     }, 1000);
     return () => clearInterval(timer);
   }, [isListening]);
 
-  const stopListening = useCallback(() => {
+  const stopListening = useCallback((useAbort = false) => {
     shouldStayListeningRef.current = false;
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // Ignore if already stopped
-      }
-      recognitionRef.current = null;
+    const current = recognitionRef.current;
+    recognitionRef.current = null;
+    teardownRecognition(current, useAbort);
+    if (isMountedRef.current) {
+      setIsListening(false);
+      setInterimText('');
+      setElapsedSeconds(0);
     }
-    setIsListening(false);
-    setInterimText('');
-    setElapsedSeconds(0);
   }, []);
 
+  // Auto-stop mic when user switches to another tab (privacy + resource safety)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && shouldStayListeningRef.current) {
+        stopListening(false);
+        if (isMountedRef.current) {
+          setSpeechError(
+            'Micro đã tự tạm dừng khi bạn chuyển sang tab khác để bảo vệ quyền riêng tư.'
+          );
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [stopListening]);
+
   const spawnRecognition = useCallback(function launch() {
+    if (!isMountedRef.current) return;
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setSpeechError(
@@ -64,16 +105,24 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
       return;
     }
 
+    // Ensure no previous instance is still alive before spawning a new one
+    if (recognitionRef.current) {
+      teardownRecognition(recognitionRef.current, true);
+      recognitionRef.current = null;
+    }
+
     const recognition = new Ctor();
     recognition.lang = langRef.current;
     recognition.continuous = true;
     recognition.interimResults = true;
 
     recognition.onstart = () => {
+      if (!isMountedRef.current) return;
       setIsListening(true);
     };
 
     recognition.onresult = (event) => {
+      if (!isMountedRef.current) return;
       let interim = '';
       let finalChunk = '';
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -91,6 +140,7 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
     };
 
     recognition.onerror = (event) => {
+      if (!isMountedRef.current) return;
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         shouldStayListeningRef.current = false;
         setSpeechError(
@@ -116,10 +166,13 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
     };
 
     recognition.onend = () => {
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+      }
+      if (!isMountedRef.current) return;
       setInterimText('');
-      recognitionRef.current = null;
       // Auto-restart seamlessly if Chrome ended after a short thinking pause
-      if (shouldStayListeningRef.current) {
+      if (shouldStayListeningRef.current && document.visibilityState === 'visible') {
         try {
           launch();
           return;
@@ -135,9 +188,13 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
     try {
       recognition.start();
     } catch {
+      teardownRecognition(recognition, true);
+      recognitionRef.current = null;
       shouldStayListeningRef.current = false;
-      setIsListening(false);
-      setSpeechError('Không thể khởi động Micro. Vui lòng thử lại.');
+      if (isMountedRef.current) {
+        setIsListening(false);
+        setSpeechError('Không thể khởi động Micro. Vui lòng thử lại.');
+      }
     }
   }, []);
 
@@ -149,21 +206,19 @@ export function useSpeechToText({ lang = 'vi-VN', onFinalTranscript }) {
   }, [spawnRecognition]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       shouldStayListeningRef.current = false;
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
+      const current = recognitionRef.current;
+      recognitionRef.current = null;
+      teardownRecognition(current, true);
     };
   }, []);
 
   const toggleListening = useCallback(() => {
     if (isListening) {
-      stopListening();
+      stopListening(false);
     } else {
       startListening();
     }
