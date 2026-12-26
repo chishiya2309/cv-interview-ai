@@ -4,8 +4,11 @@ import {
   ArrowLeft,
   CaretDown,
   CaretUp,
+  Check,
   CheckCircle,
+  CopySimple,
   Lightbulb,
+  Printer,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { getInterviewScorecardApi } from '../api/interview.api.js';
@@ -17,12 +20,112 @@ const AXIS_LABELS = {
   practical: 'Thực tiễn & Dự án',
 };
 
+function AxisRadarChart({ axisAverages }) {
+  const cx = 130;
+  const cy = 112;
+  const maxR = 72;
+
+  // 3 vertices: Technical (top -90°), Structure (bottom-right 30°), Practical (bottom-left 150°)
+  const angles = [
+    { key: 'technical', label: 'Kỹ thuật', deg: -90, dx: 0, dy: -12, anchor: 'middle' },
+    { key: 'structure', label: 'Cấu trúc', deg: 30, dx: 10, dy: 12, anchor: 'start' },
+    { key: 'practical', label: 'Thực tiễn', deg: 150, dx: -10, dy: 12, anchor: 'end' },
+  ];
+
+  const pointAt = (deg, ratio) => {
+    const rad = (deg * Math.PI) / 180;
+    return [cx + Math.cos(rad) * maxR * ratio, cy + Math.sin(rad) * maxR * ratio];
+  };
+
+  const dataPoints = angles
+    .map((a) => {
+      const val = Math.min(5, Math.max(0, Number(axisAverages?.[a.key]) || 0));
+      return pointAt(a.deg, val / 5);
+    })
+    .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
+    .join(' ');
+
+  return (
+    <svg
+      viewBox="0 0 260 210"
+      className="mx-auto w-full max-w-[260px]"
+      role="img"
+      aria-label="Biểu đồ Radar 3 trục đánh giá phỏng vấn"
+    >
+      {/* Concentric guide triangles (1..5) */}
+      {[0.2, 0.4, 0.6, 0.8, 1].map((r) => {
+        const pts = angles
+          .map((a) => pointAt(a.deg, r))
+          .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
+          .join(' ');
+        return (
+          <polygon
+            key={r}
+            points={pts}
+            fill="none"
+            stroke="#E4E4E7"
+            strokeWidth="1"
+          />
+        );
+      })}
+
+      {/* Axis spokes */}
+      {angles.map((a) => {
+        const [x, y] = pointAt(a.deg, 1);
+        return (
+          <line
+            key={a.key}
+            x1={cx}
+            y1={cy}
+            x2={x}
+            y2={y}
+            stroke="#D4D4D8"
+            strokeWidth="1"
+          />
+        );
+      })}
+
+      {/* Data polygon */}
+      <polygon
+        points={dataPoints}
+        fill="#059669"
+        fillOpacity="0.22"
+        stroke="#059669"
+        strokeWidth="2.2"
+      />
+
+      {/* Vertices & labels */}
+      {angles.map((a) => {
+        const val = Math.min(5, Math.max(0, Number(axisAverages?.[a.key]) || 0));
+        const [vx, vy] = pointAt(a.deg, val / 5);
+        const [lx, ly] = pointAt(a.deg, 1);
+        return (
+          <g key={a.key}>
+            <circle cx={vx} cy={vy} r="4" fill="#059669" stroke="#09090B" strokeWidth="1.5" />
+            <text
+              x={lx + a.dx}
+              y={ly + a.dy}
+              textAnchor={a.anchor}
+              fontSize="11"
+              fontWeight="700"
+              fill="#09090B"
+            >
+              {a.label} ({val}/5)
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function InterviewScorecardPage() {
   const { sessionId } = useParams();
   const [report, setReport] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedTopics, setExpandedTopics] = useState({ 0: true });
+  const [copiedTopicIdx, setCopiedTopicIdx] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +149,32 @@ export function InterviewScorecardPage() {
 
   const toggleTopic = (idx) => {
     setExpandedTopics((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const handleExpandAll = (expand) => {
+    const topics = report?.interviewScorecard?.topicEvaluations || [];
+    const next = {};
+    topics.forEach((t) => {
+      next[t.topicIndex] = expand;
+    });
+    setExpandedTopics(next);
+  };
+
+  const handleCopyOutline = async (topicIndex, outline) => {
+    try {
+      await navigator.clipboard.writeText(outline || '');
+      setCopiedTopicIdx(topicIndex);
+      setTimeout(() => setCopiedTopicIdx(null), 2000);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
+  const handlePrintPdf = () => {
+    handleExpandAll(true);
+    setTimeout(() => {
+      window.print();
+    }, 120);
   };
 
   if (isLoading) {
@@ -78,16 +207,30 @@ export function InterviewScorecardPage() {
     structure: 30,
     practical: 25,
   };
+  const allExpanded =
+    (sc.topicEvaluations || []).length > 0 &&
+    (sc.topicEvaluations || []).every((t) => Boolean(expandedTopics[t.topicIndex]));
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <Link
-        to={`/workspaces/${report.workspaceId}`}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#09090B]"
-      >
-        <ArrowLeft size={14} />
-        <span>Quay lại {report.workspaceTitle || 'Workspace'}</span>
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Link
+          to={`/workspaces/${report.workspaceId}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#09090B]"
+        >
+          <ArrowLeft size={14} />
+          <span>Quay lại {report.workspaceTitle || 'Workspace'}</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={handlePrintPdf}
+          className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#09090B] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-[#09090B] hover:text-white"
+        >
+          <Printer size={14} />
+          <span>In / Lưu PDF Scorecard</span>
+        </button>
+      </div>
 
       {/* Header & Deterministic Total Score */}
       <div className="mt-3 flex flex-wrap items-start justify-between gap-4 border-b border-[#E4E4E7] pb-6">
@@ -123,43 +266,57 @@ export function InterviewScorecardPage() {
         </div>
       </div>
 
-      {/* 3-Axis BARS Summary */}
-      <section className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {(['technical', 'structure', 'practical']).map((axisKey) => {
-          const avgScore = sc.axisAverages?.[axisKey] ?? 0;
-          const pct = Math.min(100, Math.round((avgScore / 5) * 100));
-          return (
-            <div
-              key={axisKey}
-              className="rounded-[2px] border border-[#E4E4E7] bg-white p-4"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#09090B]">
-                  {AXIS_LABELS[axisKey]}
-                </span>
-                <span className="font-mono text-[#52525B]">
-                  Trọng số {weights[axisKey]}%
-                </span>
+      {/* 3-Axis Radar + BARS Summary */}
+      <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="flex flex-col items-center justify-center rounded-[2px] border border-[#E4E4E7] bg-white p-4 lg:col-span-4">
+          <p className="font-mono text-[11px] font-semibold tracking-wider text-[#52525B]">
+            BIỂU ĐỒ CÂN BẰNG 3 TRỤC
+          </p>
+          <AxisRadarChart axisAverages={sc.axisAverages} />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-8">
+          {(['technical', 'structure', 'practical']).map((axisKey) => {
+            const avgScore = sc.axisAverages?.[axisKey] ?? 0;
+            const pct = Math.min(100, Math.round((avgScore / 5) * 100));
+            return (
+              <div
+                key={axisKey}
+                className="flex flex-col justify-between rounded-[2px] border border-[#E4E4E7] bg-white p-4"
+              >
+                <div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#09090B]">
+                      {AXIS_LABELS[axisKey]}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#52525B]">
+                    Trọng số {weights[axisKey]}%
+                  </p>
+                </div>
+
+                <div className="mt-4">
+                  <p className="font-mono text-3xl font-bold text-[#09090B]">
+                    {avgScore}
+                    <span className="text-sm font-normal text-[#71717A]">/5</span>
+                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#E4E4E7]">
+                    <div
+                      className="h-full bg-[#059669]"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
               </div>
-              <p className="mt-2 font-mono text-2xl font-bold text-[#09090B]">
-                {avgScore}
-                <span className="text-sm font-normal text-[#71717A]">/5</span>
-              </p>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#E4E4E7]">
-                <div
-                  className="h-full bg-[#059669]"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </section>
 
       {/* Overall Feedback */}
       <section className="mt-6 rounded-[2px] border border-[#A7F3D0] bg-[#ECFDF5]/60 p-5">
         <p className="font-mono text-xs font-semibold tracking-wider text-[#047857]">
-          NHẬN XÉT TỔNG QUAN & ĐỊNH HƯỚNG ÔN TẬP
+          NHẬN XÉT TỔNG QUAN &amp; ĐỊNH HƯỚNG ÔN TẬP
         </p>
         <p className="mt-2 text-sm leading-relaxed text-[#09090B]">
           {sc.overallFeedback}
@@ -168,17 +325,27 @@ export function InterviewScorecardPage() {
 
       {/* Per-Topic Evaluations */}
       <section className="mt-8">
-        <h2 className="text-lg font-bold text-[#09090B]">
-          Đánh giá chi tiết từng chủ đề ({sc.topicEvaluations?.length || 0})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-[#09090B]">
+            Đánh giá chi tiết từng chủ đề ({sc.topicEvaluations?.length || 0})
+          </h2>
+          <button
+            type="button"
+            onClick={() => handleExpandAll(!allExpanded)}
+            className="font-mono text-xs font-semibold text-[#059669] hover:underline print:hidden"
+          >
+            {allExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
+          </button>
+        </div>
 
         <div className="mt-4 space-y-4">
           {(sc.topicEvaluations || []).map((topic) => {
             const isExpanded = Boolean(expandedTopics[topic.topicIndex]);
+            const isCopied = copiedTopicIdx === topic.topicIndex;
             return (
               <article
                 key={topic.topicIndex}
-                className="rounded-[2px] border border-[#E4E4E7] bg-white"
+                className="break-inside-avoid rounded-[2px] border border-[#E4E4E7] bg-white"
               >
                 <button
                   type="button"
@@ -198,7 +365,9 @@ export function InterviewScorecardPage() {
                     <span className="rounded-[2px] bg-[#09090B] px-3 py-1 font-mono text-sm font-bold text-white">
                       {topic.topicScore}/100
                     </span>
-                    {isExpanded ? <CaretUp size={18} /> : <CaretDown size={18} />}
+                    <span className="print:hidden">
+                      {isExpanded ? <CaretUp size={18} /> : <CaretDown size={18} />}
+                    </span>
                   </div>
                 </button>
 
@@ -255,13 +424,38 @@ export function InterviewScorecardPage() {
                       </div>
                     </div>
 
-                    {/* Ideal Answer Outline */}
+                    {/* Ideal Answer Outline + 1-click Copy */}
                     <div className="rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] p-4">
-                      <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#09090B]">
-                        <Lightbulb size={14} weight="fill" className="text-[#059669]" />
-                        <span>DÀN Ý CÂU TRẢ LỜI CHUẨN (BÁM SÁT CV)</span>
-                      </p>
-                      <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-[#27272A]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#09090B]">
+                          <Lightbulb size={14} weight="fill" className="text-[#059669]" />
+                          <span>DÀN Ý CÂU TRẢ LỜI CHUẨN (BÁM SÁT CV)</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyOutline(topic.topicIndex, topic.idealAnswerOutline)
+                          }
+                          className={`inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-[11px] font-semibold print:hidden ${
+                            isCopied
+                              ? 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
+                              : 'border-[#E4E4E7] bg-white text-[#09090B] hover:border-[#09090B]'
+                          }`}
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check size={12} weight="bold" />
+                              <span>Đã sao chép</span>
+                            </>
+                          ) : (
+                            <>
+                              <CopySimple size={12} />
+                              <span>Sao chép dàn ý</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#27272A]">
                         {topic.idealAnswerOutline}
                       </p>
                     </div>
@@ -273,7 +467,7 @@ export function InterviewScorecardPage() {
         </div>
       </section>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-6">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-6 print:hidden">
         <Link
           to={`/interviews/${sessionId}`}
           className="rounded-[2px] border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-semibold text-[#09090B] hover:border-[#09090B]"
