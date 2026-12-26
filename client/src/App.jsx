@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { Navbar } from './components/Navbar.jsx';
+import { SystemStatusBanner } from './components/SystemStatusBanner.jsx';
+import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
@@ -22,6 +24,8 @@ export function App() {
       <AuthProvider>
         <div className="min-h-[100dvh] bg-[#FAFAFA] text-[#09090B]">
           <Navbar />
+          <SystemStatusBanner />
+          <ErrorBoundary>
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -108,6 +112,7 @@ export function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </ErrorBoundary>
         </div>
       </AuthProvider>
     </BrowserRouter>
