@@ -10,15 +10,73 @@ import {
   MicrophoneSlash,
   PaperPlaneTilt,
   SignOut,
+  SpeakerHigh,
+  SpeakerSlash,
   WarningCircle,
+  WifiSlash,
 } from '@phosphor-icons/react';
-import { useInterviewSession } from '../hooks/useInterviewSession.js';
+import {
+  readInterviewDraft,
+  useInterviewSession,
+  writeInterviewDraft,
+} from '../hooks/useInterviewSession.js';
 import { useSpeechToText } from '../hooks/useSpeechToText.js';
+import { useTextToSpeech } from '../hooks/useTextToSpeech.js';
 import {
   AiProcessingOverlay,
   BitThinkingBubble,
 } from '../components/AiProcessingOverlay.jsx';
 import { useAuth } from '../context/useAuth.js';
+
+function formatTimer(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function TypewriterQuestion({ text, shouldAnimate }) {
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const activeAnim = shouldAnimate && !prefersReduced;
+  const [visibleLen, setVisibleLen] = useState(() => (activeAnim ? 0 : text.length));
+
+  useEffect(() => {
+    if (!activeAnim) return undefined;
+    const timer = setInterval(() => {
+      setVisibleLen((prev) => {
+        if (prev >= text.length) {
+          clearInterval(timer);
+          return text.length;
+        }
+        return Math.min(text.length, prev + 3);
+      });
+    }, 18);
+    return () => clearInterval(timer);
+  }, [activeAnim, text]);
+
+  const isStreaming = activeAnim && visibleLen < text.length;
+
+  return (
+    <div>
+      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#09090B]">
+        {activeAnim ? text.slice(0, visibleLen) : text}
+        {isStreaming && (
+          <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-[#059669] align-middle" />
+        )}
+      </p>
+      {isStreaming && (
+        <button
+          type="button"
+          onClick={() => setVisibleLen(text.length)}
+          className="mt-1 font-mono text-[11px] font-semibold text-[#059669] hover:underline"
+        >
+          Hiện toàn bộ câu hỏi →
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function InterviewRoomPage() {
   const { sessionId } = useParams();
@@ -32,43 +90,100 @@ export function InterviewRoomPage() {
     isScoring,
     error,
     notice,
+    wasResumed,
+    isOnline,
+    dismissResumeBanner,
     clearError,
     reload,
     submitAction,
     endSession,
   } = useInterviewSession(sessionId);
 
-  const [answerText, setAnswerText] = useState('');
+  const [answerText, setAnswerText] = useState(() =>
+    sessionId ? readInterviewDraft(sessionId, 0) : ''
+  );
+  const [speechLang, setSpeechLang] = useState('vi-VN');
   const [usedVoice, setUsedVoice] = useState(false);
   const [endModalOpen, setEndModalOpen] = useState(false);
   const [abandonedMessage, setAbandonedMessage] = useState(null);
+  const [streamedTurnIndex, setStreamedTurnIndex] = useState(null);
 
   const feedEndRef = useRef(null);
+  const lastLoadedTurnRef = useRef(null);
+
+  const tts = useTextToSpeech();
 
   const {
     isSupported: speechSupported,
     isListening,
     interimText,
+    elapsedSeconds,
     speechError,
     clearSpeechError,
     toggleListening,
     stopListening,
   } = useSpeechToText({
+    lang: speechLang,
     onFinalTranscript: (chunk) => {
       setUsedVoice(true);
-      setAnswerText((prev) => (prev ? `${prev.trim()} ${chunk}` : chunk));
+      setAnswerText((prev) => {
+        const merged = prev ? `${prev.trim()} ${chunk}` : chunk;
+        if (session) {
+          writeInterviewDraft(sessionId, session.currentTurnIndex, merged);
+        }
+        return merged;
+      });
     },
   });
+
+  const currentTurnIdx = session?.currentTurnIndex ?? 0;
+
+  // Restore saved localStorage draft when session loads or advances to a new turn
+  useEffect(() => {
+    if (!session || lastLoadedTurnRef.current === currentTurnIdx) return;
+    lastLoadedTurnRef.current = currentTurnIdx;
+    const saved = readInterviewDraft(sessionId, currentTurnIdx);
+    if (saved) {
+      queueMicrotask(() => setAnswerText(saved));
+    }
+  }, [session, sessionId, currentTurnIdx]);
+
+  // Warn before accidentally closing tab if user has unsent answer text
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (answerText.trim().length > 0 && session?.isActive) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [answerText, session?.isActive]);
 
   // Auto-scroll to latest turn
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [session?.turns?.length, isSubmitting]);
 
+  const handleAnswerChange = (nextVal) => {
+    setAnswerText(nextVal);
+    if (session) {
+      writeInterviewDraft(sessionId, session.currentTurnIndex, nextVal);
+    }
+  };
+
+  const handleToggleMic = () => {
+    if (!isListening) {
+      tts.stop(); // Never talk over the candidate while recording
+    }
+    toggleListening();
+  };
+
   const handleSendAnswer = async () => {
     const trimmed = answerText.trim();
     if (trimmed.length < 10) return;
     if (isListening) stopListening();
+    tts.stop();
 
     const result = await submitAction({
       action: 'ANSWER',
@@ -79,6 +194,12 @@ export function InterviewRoomPage() {
     if (result) {
       setAnswerText('');
       setUsedVoice(false);
+      if (result.nextTurn) {
+        setStreamedTurnIndex(result.nextTurn.turnIndex);
+        if (tts.isEnabled && result.nextTurn.questionText) {
+          tts.speak(result.nextTurn.questionText, 'vi-VN');
+        }
+      }
       if (result.sessionStatus === 'COMPLETED' && result.reportId) {
         await refreshProfile();
         navigate(`/interviews/${sessionId}/scorecard`, { replace: true });
@@ -96,10 +217,17 @@ export function InterviewRoomPage() {
 
   const handleSkipQuestion = async () => {
     if (isListening) stopListening();
+    tts.stop();
     const result = await submitAction({ action: 'SKIP' });
     if (result) {
       setAnswerText('');
       setUsedVoice(false);
+      if (result.nextTurn) {
+        setStreamedTurnIndex(result.nextTurn.turnIndex);
+        if (tts.isEnabled && result.nextTurn.questionText) {
+          tts.speak(result.nextTurn.questionText, 'vi-VN');
+        }
+      }
       if (result.sessionStatus === 'COMPLETED' && result.reportId) {
         await refreshProfile();
         navigate(`/interviews/${sessionId}/scorecard`, { replace: true });
@@ -113,6 +241,7 @@ export function InterviewRoomPage() {
   const handleConfirmEnd = async () => {
     setEndModalOpen(false);
     if (isListening) stopListening();
+    tts.stop();
     const result = await endSession('USER_EARLY_EXIT');
     if (result) {
       await refreshProfile();
@@ -168,9 +297,6 @@ export function InterviewRoomPage() {
   const canRequestHint = Boolean(session.topicControls?.canRequestHint);
   const remainingFollowUps = session.topicControls?.remainingFollowUps ?? 0;
   const answeredTopicsCount = session.answeredTopicsCount || 0;
-  const displayValue = interimText
-    ? `${answerText}${answerText ? ' ' : ''}${interimText}`
-    : answerText;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -191,10 +317,27 @@ export function InterviewRoomPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {tts.isSupported && (
+            <button
+              type="button"
+              onClick={tts.toggleEnabled}
+              title="Bật/tắt tự động đọc câu hỏi của AI bằng giọng nói"
+              className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                tts.isEnabled
+                  ? 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
+                  : 'border-[#E4E4E7] bg-white text-[#52525B] hover:border-[#09090B]'
+              }`}
+            >
+              {tts.isEnabled ? <SpeakerHigh size={14} weight="fill" /> : <SpeakerSlash size={14} />}
+              <span>{tts.isEnabled ? 'Đọc câu hỏi: Bật' : 'Đọc câu hỏi: Tắt'}</span>
+            </button>
+          )}
+
           <span className="rounded-[2px] border border-[#E4E4E7] bg-white px-2.5 py-1 font-mono text-xs text-[#52525B]">
             Lượt {session.turns?.length || 1}/{session.maxTurns || 15}
           </span>
+
           {session.status === 'COMPLETED' && session.reportId ? (
             <Link
               to={`/interviews/${sessionId}/scorecard`}
@@ -215,6 +358,34 @@ export function InterviewRoomPage() {
           ) : null}
         </div>
       </div>
+
+      {/* Offline Banner */}
+      {!isOnline && (
+        <div className="mt-4 flex items-center gap-2 rounded-[2px] border border-[#D97706] bg-[#FFFBEB] px-4 py-2.5 text-xs font-medium text-[#92400E]">
+          <WifiSlash size={16} weight="bold" />
+          <span>
+            Thiết bị đang mất kết nối Internet. Bản nháp câu trả lời của bạn được tự động lưu trên trình duyệt — bạn có thể gửi lại ngay khi có mạng.
+          </span>
+        </div>
+      )}
+
+      {/* Auto-Resume Confirmation Banner */}
+      {wasResumed && isActive && (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-[2px] border border-[#059669] bg-[#ECFDF5] px-4 py-2.5 text-xs font-medium text-[#047857]">
+          <span>
+            Đã tự động khôi phục phiên phỏng vấn tại <strong>Chủ đề {(session.currentTopicIndex || 0) + 1}</strong> ·{' '}
+            <strong>Lượt {(session.currentTurnIndex || 0) + 1}</strong>
+            {answerText.trim() ? ' (kèm bản nháp câu trả lời đang soạn dở).' : '.'}
+          </span>
+          <button
+            type="button"
+            onClick={dismissResumeBanner}
+            className="font-mono text-[11px] underline"
+          >
+            Đã hiểu
+          </button>
+        </div>
+      )}
 
       {/* Notices & errors */}
       {notice && (
@@ -290,7 +461,7 @@ export function InterviewRoomPage() {
                           {topic.topicIndex + 1}. {topic.topicName}
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-[2px] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#52525B] border border-[#E4E4E7]">
+                          <span className="rounded-[2px] border border-[#E4E4E7] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#52525B]">
                             {topic.topicTag}
                           </span>
                           {isCurrent && (
@@ -309,12 +480,12 @@ export function InterviewRoomPage() {
 
           <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4 text-xs text-[#52525B]">
             <p className="font-mono text-[11px] font-semibold tracking-wider text-[#09090B]">
-              MẸO PHỎNG VẤN HIỆU QUẢ
+              MẸO PHỎNG VẤN &amp; GIỌNG NÓI
             </p>
             <ul className="mt-2 space-y-1.5 leading-relaxed">
-              <li>• Gắn câu trả lời trực tiếp vào dự án trên CV (nêu rõ bạn tự làm phần nào).</li>
-              <li>• Mỗi chủ đề có tối đa <strong>1 gợi ý nhỏ</strong> khi bí ý tưởng và tối đa <strong>2 tầng hỏi đào sâu</strong>.</li>
-              <li>• Cần trả lời ít nhất <strong>2 chủ đề</strong> để hệ thống xuất Scorecard 3 trục.</li>
+              <li>• Có thể chuyển nhanh <strong>vi-VN / en-US</strong> khi nói nhiều thuật ngữ tiếng Anh, rồi sửa lại chữ trong ô trước khi gửi.</li>
+              <li>• Bản nháp câu trả lời được <strong>tự động lưu</strong> — lỡ bấm F5 sẽ tự khôi phục đúng vị trí đang làm.</li>
+              <li>• Trả lời tối thiểu <strong>2 chủ đề</strong> để xuất Scorecard 3 trục.</li>
             </ul>
           </div>
         </aside>
@@ -329,6 +500,7 @@ export function InterviewRoomPage() {
           >
             {(session.turns || []).map((turn) => {
               const topic = session.interviewPlan?.[turn.topicIndex];
+              const animateThis = streamedTurnIndex === turn.turnIndex;
               return (
                 <div key={turn.turnIndex} className="space-y-3">
                   {/* Interviewer Question */}
@@ -338,15 +510,31 @@ export function InterviewRoomPage() {
                         NGƯỜI PHỎNG VẤN · CHỦ ĐỀ {turn.topicIndex + 1}
                         {turn.turnType === 'FOLLOW_UP' ? ' (ĐÀO SÂU)' : ''}
                       </span>
-                      {topic?.topicTag && (
-                        <span className="rounded-[2px] border border-[#E4E4E7] bg-white px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
-                          {topic.topicTag}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {tts.isSupported && (
+                          <button
+                            type="button"
+                            onClick={() => tts.speak(turn.questionText, 'vi-VN')}
+                            title="Nghe đọc câu hỏi này"
+                            className="inline-flex items-center gap-1 rounded-[2px] border border-[#E4E4E7] bg-white px-2 py-0.5 text-[10px] font-medium text-[#52525B] hover:border-[#09090B] hover:text-[#09090B]"
+                          >
+                            <SpeakerHigh size={12} />
+                            <span>Nghe</span>
+                          </button>
+                        )}
+                        {topic?.topicTag && (
+                          <span className="rounded-[2px] border border-[#E4E4E7] bg-white px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
+                            {topic.topicTag}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#09090B]">
-                      {turn.questionText}
-                    </p>
+
+                    <TypewriterQuestion
+                      key={`${turn.turnIndex}-${animateThis}`}
+                      text={turn.questionText}
+                      shouldAnimate={animateThis}
+                    />
                   </div>
 
                   {/* Any Hints Requested on this turn */}
@@ -369,7 +557,7 @@ export function InterviewRoomPage() {
                       <div className="flex items-center justify-between font-mono text-[10px] text-[#A1A1AA]">
                         <span>BẠN TRẢ LỜI</span>
                         {turn.inputMode === 'voice_edited' && (
-                          <span>NHẬP BẰNG GIỌNG NÓI</span>
+                          <span>NHẬP BẰNG GIỌNG NÓI (ĐÃ KIỂM TRA)</span>
                         )}
                       </div>
                       <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed">
@@ -422,7 +610,7 @@ export function InterviewRoomPage() {
                       onClick={handleConfirmEnd}
                       className="rounded-[2px] bg-[#059669] px-4 py-2 text-xs font-semibold text-white hover:bg-[#047857]"
                     >
-                      Chốt & Chấm Scorecard ngay
+                      Chốt &amp; Chấm Scorecard ngay
                     </button>
                   )}
                   <Link
@@ -454,57 +642,84 @@ export function InterviewRoomPage() {
                 </div>
               )}
 
+              {/* Separate live interim voice preview so editing cursor never jumps */}
               {isListening && (
-                <div className="mb-2 flex items-center gap-2 font-mono text-xs font-medium text-[#DC2626]">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#DC2626]" />
-                  <span>Đang lắng nghe tiếng Việt (vi-VN)... Bạn có thể chỉnh sửa lại chữ trước khi gửi.</span>
+                <div className="mb-2.5 rounded-[2px] border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between gap-2 font-mono font-semibold text-[#DC2626]">
+                    <span className="inline-flex items-center gap-2">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-[#DC2626]" />
+                      <span>
+                        ĐANG NGHE ({speechLang === 'vi-VN' ? 'Tiếng Việt' : 'English'}) ·{' '}
+                        {formatTimer(elapsedSeconds)}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-normal text-[#991B1B]">
+                      Tự nối tiếp khi ngắt nhịp · Chỉnh sửa thoải mái bên dưới
+                    </span>
+                  </div>
+                  {interimText && (
+                    <p className="mt-1 italic text-[#7F1D1D]">“{interimText}”</p>
+                  )}
                 </div>
               )}
 
               <textarea
                 rows={4}
-                value={displayValue}
-                onChange={(e) => setAnswerText(e.target.value)}
+                value={answerText}
+                onChange={(e) => handleAnswerChange(e.target.value)}
                 onKeyDown={handleKeyDown}
                 disabled={isSubmitting || isScoring}
-                placeholder="Nhập câu trả lời của bạn (tối thiểu 10 ký tự) hoặc bấm Micro để nói tiếng Việt rồi chỉnh sửa trước khi gửi... (Ctrl + Enter để gửi)"
+                placeholder="Nhập câu trả lời của bạn (tối thiểu 10 ký tự) hoặc bật Micro để nói tiếng Việt / tiếng Anh rồi chỉnh sửa trước khi gửi... (Ctrl + Enter để gửi)"
                 className="w-full rounded-[2px] border border-[#D4D4D8] bg-white p-3 text-sm text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#059669] focus:outline-none disabled:bg-[#F4F4F5]"
               />
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={toggleListening}
-                    disabled={isSubmitting || isScoring || !speechSupported}
-                    title={
-                      speechSupported
-                        ? 'Bật/tắt nhập bằng giọng nói (Web Speech API vi-VN)'
-                        : 'Trình duyệt không hỗ trợ Web Speech API'
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-[2px] border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                      isListening
-                        ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
-                        : 'border-[#E4E4E7] bg-white text-[#09090B] hover:border-[#09090B]'
-                    }`}
-                  >
-                    {isListening ? (
-                      <>
-                        <MicrophoneSlash size={15} weight="bold" />
-                        <span>Dừng nói</span>
-                      </>
-                    ) : (
-                      <>
-                        <Microphone size={15} weight="bold" />
-                        <span>Nói (vi-VN)</span>
-                      </>
-                    )}
-                  </button>
+                  {/* Bilingual Speech Language Switcher + Mic Toggle */}
+                  <div className="inline-flex items-center rounded-[2px] border border-[#E4E4E7] bg-white">
+                    <select
+                      aria-label="Ngôn ngữ nhận diện giọng nói"
+                      value={speechLang}
+                      disabled={isListening || !speechSupported}
+                      onChange={(e) => setSpeechLang(e.target.value)}
+                      className="border-r border-[#E4E4E7] bg-transparent px-2 py-2 font-mono text-[11px] font-semibold text-[#52525B] focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="vi-VN">vi-VN</option>
+                      <option value="en-US">en-US</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleToggleMic}
+                      disabled={isSubmitting || isScoring || !speechSupported}
+                      title={
+                        speechSupported
+                          ? 'Bật/tắt nhập bằng giọng nói (Web Speech API)'
+                          : 'Trình duyệt không hỗ trợ Web Speech API'
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                        isListening
+                          ? 'bg-[#FEF2F2] text-[#DC2626]'
+                          : 'text-[#09090B] hover:bg-[#FAFAFA]'
+                      }`}
+                    >
+                      {isListening ? (
+                        <>
+                          <MicrophoneSlash size={15} weight="bold" />
+                          <span>Dừng nói</span>
+                        </>
+                      ) : (
+                        <>
+                          <Microphone size={15} weight="bold" />
+                          <span>Nói</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   <button
                     type="button"
                     onClick={handleRequestHint}
-                    disabled={isSubmitting || isScoring || !canRequestHint}
+                    disabled={isSubmitting || isScoring || !canRequestHint || !isOnline}
                     title={
                       canRequestHint
                         ? 'Xin 1 gợi ý nhỏ mở hướng tư duy (tối đa 1 lần/chủ đề)'
@@ -519,7 +734,7 @@ export function InterviewRoomPage() {
                   <button
                     type="button"
                     onClick={handleSkipQuestion}
-                    disabled={isSubmitting || isScoring}
+                    disabled={isSubmitting || isScoring || !isOnline}
                     className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs font-medium text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-45"
                   >
                     <FastForward size={14} />
@@ -537,6 +752,7 @@ export function InterviewRoomPage() {
                     disabled={
                       isSubmitting ||
                       isScoring ||
+                      !isOnline ||
                       answerText.trim().length < 10
                     }
                     className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#047857] disabled:cursor-not-allowed disabled:opacity-50"
