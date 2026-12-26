@@ -3,6 +3,7 @@ import {
   ArrowsClockwise,
   ChartBar,
   CheckCircle,
+  DownloadSimple,
   FileText,
   LockSimple,
   LockSimpleOpen,
@@ -94,6 +95,9 @@ export function AdminDashboardPage() {
   const [obs, setObs] = useState(null);
   const [usersData, setUsersData] = useState({ items: [], pagination: { page: 1, total: 0, totalPages: 1 } });
   const [userSearch, setUserSearch] = useState('');
+  const [appliedUserSearch, setAppliedUserSearch] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('');
+  const [userPage, setUserPage] = useState(1);
   const [config, setConfig] = useState(null);
   const [sampleJds, setSampleJds] = useState([]);
   const [newJd, setNewJd] = useState({
@@ -117,16 +121,33 @@ export function AdminDashboardPage() {
     }
   };
 
-  const loadUsers = async (search = userSearch) => {
+  const loadUsers = async ({
+    search = userSearch,
+    status = userStatusFilter,
+    page = userPage,
+  } = {}) => {
     setIsLoading(true);
     try {
-      const data = await getAdminUsersApi({ search, limit: 30 });
+      const data = await getAdminUsersApi({ search, status, page, limit: 15 });
       setUsersData(data);
     } catch (err) {
       setBanner({ type: 'error', text: extractApiError(err).message });
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleExportObservabilityJson = () => {
+    if (!obs) return;
+    const blob = new Blob([JSON.stringify(obs, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ai-observability-${range}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const loadConfig = async () => {
@@ -152,7 +173,7 @@ export function AdminDashboardPage() {
           if (active) setBanner({ type: 'error', text: extractApiError(err).message });
         });
     } else if (activeTab === 'users') {
-      getAdminUsersApi({ limit: 30 })
+      getAdminUsersApi({ search: appliedUserSearch, status: userStatusFilter, page: userPage, limit: 15 })
         .then((data) => {
           if (active) setUsersData(data);
         })
@@ -179,7 +200,7 @@ export function AdminDashboardPage() {
     return () => {
       active = false;
     };
-  }, [activeTab, range]);
+  }, [activeTab, range, appliedUserSearch, userStatusFilter, userPage]);
 
   const handleToggleLock = async (user) => {
     const nextStatus = user.status === 'locked' ? 'active' : 'locked';
@@ -198,7 +219,7 @@ export function AdminDashboardPage() {
             ? `Đã khóa tài khoản ${user.email} và thu hồi phiên đăng nhập.`
             : `Đã mở khóa tài khoản ${user.email}.`,
       });
-      await loadUsers(userSearch);
+      await loadUsers({ search: userSearch, status: userStatusFilter, page: userPage });
     } catch (err) {
       setBanner({ type: 'error', text: extractApiError(err).message });
     }
@@ -223,7 +244,7 @@ export function AdminDashboardPage() {
         dailyInterviewQuota: parseVal(ivInput),
       });
       setBanner({ type: 'success', text: `Đã cập nhật hạn mức riêng cho ${user.email}.` });
-      await loadUsers(userSearch);
+      await loadUsers({ search: userSearch, status: userStatusFilter, page: userPage });
     } catch (err) {
       setBanner({ type: 'error', text: extractApiError(err).message });
     }
@@ -412,15 +433,27 @@ export function AdminDashboardPage() {
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => loadObservability(range)}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:border-[#09090B]"
-            >
-              <ArrowsClockwise size={14} className={isLoading ? 'animate-spin' : ''} />
-              <span>Làm mới</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {obs && (
+                <button
+                  type="button"
+                  onClick={handleExportObservabilityJson}
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:border-[#09090B]"
+                >
+                  <DownloadSimple size={14} />
+                  <span>Xuất JSON (Zero-PII)</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => loadObservability(range)}
+                disabled={isLoading}
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:border-[#09090B]"
+              >
+                <ArrowsClockwise size={14} className={isLoading ? 'animate-spin' : ''} />
+                <span>Làm mới</span>
+              </button>
+            </div>
           </div>
 
           {obs ? (
@@ -620,9 +653,10 @@ export function AdminDashboardPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              loadUsers(userSearch);
+              setUserPage(1);
+              setAppliedUserSearch(userSearch);
             }}
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap items-center gap-2"
           >
             <input
               type="text"
@@ -631,6 +665,19 @@ export function AdminDashboardPage() {
               placeholder="Tìm theo email hoặc họ tên..."
               className="w-full max-w-sm rounded-[2px] border border-[#D4D4D8] bg-white px-3 py-2 text-xs focus:border-[#059669] focus:outline-none"
             />
+            <select
+              aria-label="Lọc trạng thái tài khoản"
+              value={userStatusFilter}
+              onChange={(e) => {
+                setUserStatusFilter(e.target.value);
+                setUserPage(1);
+              }}
+              className="rounded-[2px] border border-[#D4D4D8] bg-white px-3 py-2 text-xs text-[#09090B] focus:border-[#059669] focus:outline-none"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="locked">Đã khóa</option>
+            </select>
             <button
               type="submit"
               className="rounded-[2px] bg-[#09090B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#27272A]"
@@ -717,6 +764,32 @@ export function AdminDashboardPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52525B]">
+            <span className="font-mono">
+              Tổng: <strong>{usersData.pagination?.total || 0}</strong> tài khoản · Trang{' '}
+              <strong>{usersData.pagination?.page || 1}</strong>/
+              {usersData.pagination?.totalPages || 1}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={userPage <= 1}
+                onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                className="rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-1.5 font-semibold text-[#09090B] hover:border-[#09090B] disabled:opacity-40"
+              >
+                ← Trang trước
+              </button>
+              <button
+                type="button"
+                disabled={userPage >= (usersData.pagination?.totalPages || 1)}
+                onClick={() => setUserPage((p) => p + 1)}
+                className="rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-1.5 font-semibold text-[#09090B] hover:border-[#09090B] disabled:opacity-40"
+              >
+                Trang sau →
+              </button>
+            </div>
           </div>
         </section>
       )}
