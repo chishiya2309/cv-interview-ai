@@ -28,6 +28,7 @@ import {
   updateAdminUserStatusApi,
 } from '../api/admin.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { DashboardSkeleton } from '../components/PageSkeleton.jsx';
 
 const RANGES = [
   { key: '24h', label: '24 giờ qua' },
@@ -642,7 +643,7 @@ export function AdminDashboardPage() {
               </div>
             </>
           ) : (
-            <div className="h-64 animate-pulse rounded-[2px] border border-[#E4E4E7] bg-white" />
+            <DashboardSkeleton />
           )}
         </section>
       )}
@@ -698,7 +699,30 @@ export function AdminDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F4F4F5]">
-                {usersData.items.map((u) => (
+                {usersData.items.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-xs text-[#52525B]">
+                      <p className="font-semibold text-[#09090B]">
+                        Không tìm thấy tài khoản nào khớp bộ lọc.
+                      </p>
+                      {(appliedUserSearch || userStatusFilter) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUserSearch('');
+                            setAppliedUserSearch('');
+                            setUserStatusFilter('');
+                            setUserPage(1);
+                          }}
+                          className="mt-2 font-mono text-xs font-semibold text-[#059669] hover:underline"
+                        >
+                          Xóa bộ lọc để xem tất cả →
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  usersData.items.map((u) => (
                   <tr key={u.id}>
                     <td className="p-3">
                       <p className="font-semibold text-[#09090B]">{u.fullName}</p>
@@ -761,7 +785,8 @@ export function AdminDashboardPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1063,6 +1088,11 @@ export function AdminDashboardPage() {
             <h2 className="font-mono text-xs font-bold text-[#09090B]">
               DANH SÁCH JD MẪU HIỆN CÓ ({sampleJds.length})
             </h2>
+            {sampleJds.length === 0 && (
+              <div className="rounded-[2px] border border-dashed border-[#D4D4D8] bg-white px-5 py-10 text-center text-xs text-[#52525B]">
+                Chưa có JD mẫu nào. Hãy thêm JD mẫu CNTT đầu tiên ở biểu mẫu bên trái.
+              </div>
+            )}
             {sampleJds.map((jd) => (
               <article
                 key={jd.id}

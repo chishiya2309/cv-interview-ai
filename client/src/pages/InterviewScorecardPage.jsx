@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import { getInterviewScorecardApi } from '../api/interview.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { ScorecardSkeleton } from '../components/PageSkeleton.jsx';
 
 const AXIS_LABELS = {
   technical: 'Độ chính xác Kỹ thuật',
@@ -178,11 +179,7 @@ export function InterviewScorecardPage() {
   };
 
   if (isLoading) {
-    return (
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="h-96 animate-pulse rounded-[2px] border border-[#E4E4E7] bg-white p-6" />
-      </main>
-    );
+    return <ScorecardSkeleton />;
   }
 
   if (error || !report) {
