@@ -4,6 +4,8 @@ import {
   changeCurrentUserPassword,
   deleteCurrentUserAccount,
   getCurrentUserProfile,
+  getUserDataSummary,
+  purgeCurrentUserPrivacyData,
 } from './user.service.js';
 
 export async function getMeController(req, res, next) {
@@ -20,6 +22,29 @@ export async function changePasswordController(req, res, next) {
     const result = await changeCurrentUserPassword({
       userId: req.user.id,
       ...req.body,
+    });
+    return sendSuccess(res, 200, result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function getDataSummaryController(req, res, next) {
+  try {
+    const summary = await getUserDataSummary(req.user.id);
+    return sendSuccess(res, 200, summary);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+export async function purgePrivacyDataController(req, res, next) {
+  try {
+    const force = req.query.force === 'true';
+    const result = await purgeCurrentUserPrivacyData({
+      userId: req.user.id,
+      password: req.body.password,
+      force,
     });
     return sendSuccess(res, 200, result);
   } catch (err) {
