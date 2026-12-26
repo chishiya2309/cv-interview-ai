@@ -18,7 +18,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-[#E4E4E7] bg-[#FFFFFF]">
+    <header className="sticky top-0 z-30 h-16 border-b border-[#E4E4E7] bg-[#FFFFFF] print:hidden">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link
           to={isAuthenticated ? (user.role === 'admin' ? '/admin' : '/workspaces') : '/'}
