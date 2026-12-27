@@ -111,8 +111,18 @@ export async function getCandidateDashboardOverview({
 
   // Pipeline 3: Top 5 Weakest Technical Topics (ranked by lowest average topicScore)
   const weakTopicsPipeline = [
-    { $match: baseInterviewMatch },
+    {
+      $match: {
+        ...baseInterviewMatch,
+        'interviewScorecard.topicEvaluations.0': { $exists: true },
+      },
+    },
     { $unwind: '$interviewScorecard.topicEvaluations' },
+    {
+      $match: {
+        'interviewScorecard.topicEvaluations.topicTag': { $type: 'string', $ne: '' },
+      },
+    },
     {
       $group: {
         _id: '$interviewScorecard.topicEvaluations.topicTag',

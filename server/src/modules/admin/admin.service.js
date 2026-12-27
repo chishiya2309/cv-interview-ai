@@ -37,170 +37,192 @@ function escapeRegex(str) {
 
 /**
  * Zero-PII AI Observability statistics over ai_telemetry_logs (FR-A03, NFR-03).
+ * Uses a single MongoDB $facet Aggregation Pipeline (runs server-side in MongoDB
+ * to stay O(1) memory on Render Free 512MB even with 100k+ telemetry logs).
  * Never queries or exposes candidate CV content, JD text, or interview turns.
  */
 export async function getObservabilityStats(range = '7d') {
   const windowMs = RANGE_MS_MAP[range] || RANGE_MS_MAP['7d'];
   const since = new Date(Date.now() - windowMs);
 
-  const logs = await AiTelemetryLog.find(
-    { createdAt: { $gte: since } },
+  const [facetResult] = await AiTelemetryLog.aggregate([
+    { $match: { createdAt: { $gte: since } } },
     {
-      taskType: 1,
-      provider: 1,
-      model: 1,
-      promptTokens: 1,
-      completionTokens: 1,
-      estimatedCostUsd: 1,
-      latencyMs: 1,
-      status: 1,
-      errorCode: 1,
-      zodFirstPassSuccess: 1,
-      retryCount: 1,
-      pdfExtractionOutcome: 1,
-      injectionSuspected: 1,
-      createdAt: 1,
-    }
-  )
-    .sort({ createdAt: 1 })
-    .lean();
+      $facet: {
+        overview: [
+          { $sort: { latencyMs: 1 } },
+          {
+            $group: {
+              _id: null,
+              totalLlmCalls: { $sum: 1 },
+              successCalls: {
+                $sum: { $cond: [{ $eq: ['$status', 'SUCCESS'] }, 1, 0] },
+              },
+              totalPromptTokens: { $sum: { $ifNull: ['$promptTokens', 0] } },
+              totalCompletionTokens: { $sum: { $ifNull: ['$completionTokens', 0] } },
+              estimatedCostUsd: { $sum: { $ifNull: ['$estimatedCostUsd', 0] } },
+              avgLatencyMs: { $avg: { $ifNull: ['$latencyMs', 0] } },
+              totalRetries: { $sum: { $ifNull: ['$retryCount', 0] } },
+              promptInjectionFlaggedCount: {
+                $sum: { $cond: [{ $eq: ['$injectionSuspected', true] }, 1, 0] },
+              },
+              sortedLatencies: { $push: { $ifNull: ['$latencyMs', 0] } },
+            },
+          },
+        ],
+        byTaskType: [
+          {
+            $group: {
+              _id: { $ifNull: ['$taskType', 'UNKNOWN'] },
+              calls: { $sum: 1 },
+              errors: {
+                $sum: { $cond: [{ $ne: ['$status', 'SUCCESS'] }, 1, 0] },
+              },
+              promptTokens: { $sum: { $ifNull: ['$promptTokens', 0] } },
+              completionTokens: { $sum: { $ifNull: ['$completionTokens', 0] } },
+              estimatedCostUsd: { $sum: { $ifNull: ['$estimatedCostUsd', 0] } },
+              avgLatencyMs: { $avg: { $ifNull: ['$latencyMs', 0] } },
+            },
+          },
+          { $sort: { calls: -1 } },
+          {
+            $project: {
+              _id: 0,
+              taskType: '$_id',
+              calls: 1,
+              errors: 1,
+              promptTokens: 1,
+              completionTokens: 1,
+              estimatedCostUsd: { $round: ['$estimatedCostUsd', 4] },
+              avgLatencyMs: { $round: ['$avgLatencyMs', 0] },
+            },
+          },
+        ],
+        pdfExtraction: [
+          { $match: { pdfExtractionOutcome: { $in: ['text', 'vision', 'rejected'] } } },
+          { $group: { _id: '$pdfExtractionOutcome', count: { $sum: 1 } } },
+        ],
+        zodStats: [
+          { $match: { zodFirstPassSuccess: { $in: [true, false] } } },
+          {
+            $group: {
+              _id: null,
+              totalStructuredCalls: { $sum: 1 },
+              firstPassSuccessCount: {
+                $sum: { $cond: [{ $eq: ['$zodFirstPassSuccess', true] }, 1, 0] },
+              },
+              retriedAndSucceededCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$zodFirstPassSuccess', false] },
+                        { $eq: ['$status', 'SUCCESS'] },
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              failedAfterRetryCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$zodFirstPassSuccess', false] },
+                        { $ne: ['$status', 'SUCCESS'] },
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        errorBreakdown: [
+          { $match: { status: { $ne: 'SUCCESS' } } },
+          {
+            $group: {
+              _id: { $ifNull: ['$errorCode', 'AI_PROVIDER_ERROR'] },
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { count: -1 } },
+          { $project: { _id: 0, errorCode: '$_id', count: 1 } },
+        ],
+        dailyTrend: [
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: '%Y-%m-%d',
+                  date: '$createdAt',
+                  timezone: 'Asia/Ho_Chi_Minh',
+                },
+              },
+              calls: { $sum: 1 },
+              errors: {
+                $sum: { $cond: [{ $ne: ['$status', 'SUCCESS'] }, 1, 0] },
+              },
+              totalTokens: {
+                $sum: {
+                  $add: [
+                    { $ifNull: ['$promptTokens', 0] },
+                    { $ifNull: ['$completionTokens', 0] },
+                  ],
+                },
+              },
+              estimatedCostUsd: { $sum: { $ifNull: ['$estimatedCostUsd', 0] } },
+            },
+          },
+          { $sort: { _id: 1 } },
+          {
+            $project: {
+              _id: 0,
+              dateKey: '$_id',
+              calls: 1,
+              errors: 1,
+              totalTokens: 1,
+              estimatedCostUsd: { $round: ['$estimatedCostUsd', 4] },
+            },
+          },
+        ],
+      },
+    },
+  ]);
 
-  const totalLlmCalls = logs.length;
-  let successCalls = 0;
-  let totalPromptTokens = 0;
-  let totalCompletionTokens = 0;
-  let estimatedCostUsd = 0;
-  let totalLatency = 0;
-  let totalRetries = 0;
-  const latencies = [];
-
+  const ov = facetResult?.overview?.[0];
+  const totalLlmCalls = ov?.totalLlmCalls || 0;
   const pdfExtractionBreakdown = { text: 0, vision: 0, rejected: 0 };
-  let totalStructuredCalls = 0;
-  let firstPassSuccessCount = 0;
-  let retriedAndSucceededCount = 0;
-  let failedAfterRetryCount = 0;
-  let promptInjectionFlaggedCount = 0;
-
-  const errorMap = new Map();
-  const taskMap = new Map();
-  const dailyMap = new Map();
-
-  for (const log of logs) {
-    const pTok = log.promptTokens || 0;
-    const cTok = log.completionTokens || 0;
-    const cost = log.estimatedCostUsd || 0;
-    const lat = log.latencyMs || 0;
-    const isOk = log.status === 'SUCCESS';
-
-    if (isOk) successCalls += 1;
-    totalPromptTokens += pTok;
-    totalCompletionTokens += cTok;
-    estimatedCostUsd += cost;
-    totalLatency += lat;
-    totalRetries += log.retryCount || 0;
-    latencies.push(lat);
-
-    if (log.pdfExtractionOutcome && pdfExtractionBreakdown[log.pdfExtractionOutcome] !== undefined) {
-      pdfExtractionBreakdown[log.pdfExtractionOutcome] += 1;
+  for (const row of facetResult?.pdfExtraction || []) {
+    if (row._id in pdfExtractionBreakdown) {
+      pdfExtractionBreakdown[row._id] = row.count;
     }
-
-    if (log.zodFirstPassSuccess === true) {
-      totalStructuredCalls += 1;
-      firstPassSuccessCount += 1;
-    } else if (log.zodFirstPassSuccess === false) {
-      totalStructuredCalls += 1;
-      if (isOk) {
-        retriedAndSucceededCount += 1;
-      } else {
-        failedAfterRetryCount += 1;
-      }
-    }
-
-    if (log.injectionSuspected) {
-      promptInjectionFlaggedCount += 1;
-    }
-
-    if (!isOk) {
-      const code = log.errorCode || 'AI_PROVIDER_ERROR';
-      errorMap.set(code, (errorMap.get(code) || 0) + 1);
-    }
-
-    const tKey = log.taskType || 'UNKNOWN';
-    if (!taskMap.has(tKey)) {
-      taskMap.set(tKey, {
-        taskType: tKey,
-        calls: 0,
-        errors: 0,
-        promptTokens: 0,
-        completionTokens: 0,
-        estimatedCostUsd: 0,
-        latencySum: 0,
-      });
-    }
-    const taskBucket = taskMap.get(tKey);
-    taskBucket.calls += 1;
-    if (!isOk) taskBucket.errors += 1;
-    taskBucket.promptTokens += pTok;
-    taskBucket.completionTokens += cTok;
-    taskBucket.estimatedCostUsd += cost;
-    taskBucket.latencySum += lat;
-
-    const dateKey = getVietnamDateKey(new Date(log.createdAt));
-    if (!dailyMap.has(dateKey)) {
-      dailyMap.set(dateKey, {
-        dateKey,
-        calls: 0,
-        errors: 0,
-        totalTokens: 0,
-        estimatedCostUsd: 0,
-      });
-    }
-    const dayBucket = dailyMap.get(dateKey);
-    dayBucket.calls += 1;
-    if (!isOk) dayBucket.errors += 1;
-    dayBucket.totalTokens += pTok + cTok;
-    dayBucket.estimatedCostUsd += cost;
   }
 
-  latencies.sort((a, b) => a - b);
-
-  const errorBreakdown = [...errorMap.entries()]
-    .map(([errorCode, count]) => ({ errorCode, count }))
-    .sort((a, b) => b.count - a.count);
-
-  const byTaskType = [...taskMap.values()]
-    .map((b) => ({
-      taskType: b.taskType,
-      calls: b.calls,
-      errors: b.errors,
-      promptTokens: b.promptTokens,
-      completionTokens: b.completionTokens,
-      estimatedCostUsd: round4(b.estimatedCostUsd),
-      avgLatencyMs: b.calls ? Math.round(b.latencySum / b.calls) : 0,
-    }))
-    .sort((a, b) => b.calls - a.calls);
-
-  const dailyTrend = [...dailyMap.values()]
-    .map((d) => ({
-      ...d,
-      estimatedCostUsd: round4(d.estimatedCostUsd),
-    }))
-    .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const zod = facetResult?.zodStats?.[0];
+  const totalStructuredCalls = zod?.totalStructuredCalls || 0;
+  const firstPassSuccessCount = zod?.firstPassSuccessCount || 0;
 
   return {
     range,
     generatedAt: new Date().toISOString(),
     overview: {
       totalLlmCalls,
-      successRate: totalLlmCalls ? round1((successCalls / totalLlmCalls) * 100) : 100,
-      totalPromptTokens,
-      totalCompletionTokens,
-      estimatedCostUsd: round4(estimatedCostUsd),
-      avgLatencyMs: totalLlmCalls ? Math.round(totalLatency / totalLlmCalls) : 0,
-      p95LatencyMs: computePercentile(latencies, 95),
-      totalRetries,
+      successRate: totalLlmCalls
+        ? round1(((ov?.successCalls || 0) / totalLlmCalls) * 100)
+        : 100,
+      totalPromptTokens: ov?.totalPromptTokens || 0,
+      totalCompletionTokens: ov?.totalCompletionTokens || 0,
+      estimatedCostUsd: round4(ov?.estimatedCostUsd || 0),
+      avgLatencyMs: Math.round(ov?.avgLatencyMs || 0),
+      p95LatencyMs: computePercentile(ov?.sortedLatencies || [], 95),
+      totalRetries: ov?.totalRetries || 0,
     },
-    byTaskType,
+    byTaskType: facetResult?.byTaskType || [],
     pdfExtractionBreakdown,
     zodReliability: {
       totalStructuredCalls,
@@ -208,14 +230,14 @@ export async function getObservabilityStats(range = '7d') {
       firstPassSuccessRate: totalStructuredCalls
         ? round1((firstPassSuccessCount / totalStructuredCalls) * 100)
         : 100,
-      retriedAndSucceededCount,
-      failedAfterRetryCount,
+      retriedAndSucceededCount: zod?.retriedAndSucceededCount || 0,
+      failedAfterRetryCount: zod?.failedAfterRetryCount || 0,
     },
-    errorBreakdown,
+    errorBreakdown: facetResult?.errorBreakdown || [],
     securitySignals: {
-      promptInjectionFlaggedCount,
+      promptInjectionFlaggedCount: ov?.promptInjectionFlaggedCount || 0,
     },
-    dailyTrend,
+    dailyTrend: facetResult?.dailyTrend || [],
   };
 }
 

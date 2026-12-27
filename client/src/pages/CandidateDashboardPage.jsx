@@ -7,6 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import { getCandidateDashboardApi } from '../api/dashboard.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { DashboardSkeleton } from '../components/PageSkeleton.jsx';
 
 function ScoreLineChart({
   points,
@@ -276,10 +277,7 @@ export function CandidateDashboardPage() {
       )}
 
       {isLoading || !data ? (
-        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div className="h-64 animate-pulse rounded-[2px] border border-[#E4E4E7] bg-white" />
-          <div className="h-64 animate-pulse rounded-[2px] border border-[#E4E4E7] bg-white" />
-        </div>
+        <DashboardSkeleton />
       ) : (
         <>
           {/* 4 Summary KPIs */}

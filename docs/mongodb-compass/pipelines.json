@@ -1,0 +1,176 @@
+{
+  "description": "4 MongoDB Aggregation Pipelines chuẩn để dán trực tiếp vào MongoDB Compass (Tab Aggregations -> Text Mode). Thay <USER_OBJECT_ID> bằng ObjectId thật in ra từ seedCompassDemo.js hoặc từ collection users.",
+  "pipelines": {
+    "1_cvProgression_on_evaluation_reports": [
+      {
+        "$match": {
+          "userId": { "$oid": "<USER_OBJECT_ID>" },
+          "reportType": "CV_ANALYSIS"
+        }
+      },
+      { "$sort": { "cvVersionNumber": 1, "createdAt": 1 } },
+      {
+        "$lookup": {
+          "from": "job_workspaces",
+          "localField": "workspaceId",
+          "foreignField": "_id",
+          "as": "workspace"
+        }
+      },
+      {
+        "$unwind": {
+          "path": "$workspace",
+          "preserveNullAndEmptyArrays": true
+        }
+      },
+      {
+        "$group": {
+          "_id": "$workspaceId",
+          "workspaceTitle": { "$first": { "$ifNull": ["$workspace.title", "Workspace đã xóa"] } },
+          "targetLevel": { "$first": { "$ifNull": ["$workspace.targetLevel", "$targetLevel"] } },
+          "latestCreatedAt": { "$max": "$createdAt" },
+          "versions": {
+            "$push": {
+              "cvVersionId": { "$toString": "$cvVersionId" },
+              "versionNumber": "$cvVersionNumber",
+              "totalScore": "$totalScore",
+              "rubricVersion": "$rubricSnapshot.rubricVersion",
+              "createdAt": "$createdAt"
+            }
+          }
+        }
+      },
+      { "$sort": { "latestCreatedAt": -1 } },
+      {
+        "$project": {
+          "_id": 0,
+          "workspaceId": { "$toString": "$_id" },
+          "workspaceTitle": 1,
+          "targetLevel": 1,
+          "versions": 1
+        }
+      }
+    ],
+    "2_interviewProgression_on_evaluation_reports": [
+      {
+        "$match": {
+          "userId": { "$oid": "<USER_OBJECT_ID>" },
+          "reportType": "INTERVIEW_SCORECARD",
+          "interviewScorecard.includeInDefaultAvg": true
+        }
+      },
+      { "$sort": { "createdAt": 1 } },
+      {
+        "$lookup": {
+          "from": "job_workspaces",
+          "localField": "workspaceId",
+          "foreignField": "_id",
+          "as": "workspace"
+        }
+      },
+      {
+        "$unwind": {
+          "path": "$workspace",
+          "preserveNullAndEmptyArrays": true
+        }
+      },
+      {
+        "$project": {
+          "_id": 0,
+          "sessionId": { "$toString": "$interviewSessionId" },
+          "workspaceTitle": { "$ifNull": ["$workspace.title", "Workspace đã xóa"] },
+          "totalScore": "$totalScore",
+          "completionRatio": { "$ifNull": ["$interviewScorecard.completionRatio", 1] },
+          "isPartial": { "$ifNull": ["$interviewScorecard.isPartial", false] },
+          "createdAt": "$createdAt"
+        }
+      }
+    ],
+    "3_weakTopics_top5_on_evaluation_reports": [
+      {
+        "$match": {
+          "userId": { "$oid": "<USER_OBJECT_ID>" },
+          "reportType": "INTERVIEW_SCORECARD",
+          "interviewScorecard.includeInDefaultAvg": true,
+          "interviewScorecard.topicEvaluations.0": { "$exists": true }
+        }
+      },
+      { "$unwind": "$interviewScorecard.topicEvaluations" },
+      {
+        "$match": {
+          "interviewScorecard.topicEvaluations.topicTag": { "$type": "string", "$ne": "" }
+        }
+      },
+      {
+        "$group": {
+          "_id": "$interviewScorecard.topicEvaluations.topicTag",
+          "avgScore": { "$avg": "$interviewScorecard.topicEvaluations.topicScore" },
+          "appearances": { "$sum": 1 },
+          "lastTestedAt": { "$max": "$createdAt" }
+        }
+      },
+      { "$sort": { "avgScore": 1, "appearances": -1 } },
+      { "$limit": 5 },
+      {
+        "$project": {
+          "_id": 0,
+          "topicTag": "$_id",
+          "avgScore": { "$round": ["$avgScore", 1] },
+          "appearances": 1,
+          "lastTestedAt": 1
+        }
+      }
+    ],
+    "4_adminObservabilityFacet_on_ai_telemetry_logs": [
+      {
+        "$facet": {
+          "overview": [
+            {
+              "$group": {
+                "_id": null,
+                "totalLlmCalls": { "$sum": 1 },
+                "successCalls": { "$sum": { "$cond": [{ "$eq": ["$status", "SUCCESS"] }, 1, 0] } },
+                "totalPromptTokens": { "$sum": { "$ifNull": ["$promptTokens", 0] } },
+                "totalCompletionTokens": { "$sum": { "$ifNull": ["$completionTokens", 0] } },
+                "estimatedCostUsd": { "$sum": { "$ifNull": ["$estimatedCostUsd", 0] } },
+                "avgLatencyMs": { "$avg": { "$ifNull": ["$latencyMs", 0] } },
+                "totalRetries": { "$sum": { "$ifNull": ["$retryCount", 0] } }
+              }
+            }
+          ],
+          "errorBreakdown": [
+            { "$match": { "status": { "$ne": "SUCCESS" } } },
+            { "$group": { "_id": { "$ifNull": ["$errorCode", "AI_PROVIDER_ERROR"] }, "count": { "$sum": 1 } } },
+            { "$sort": { "count": -1 } },
+            { "$project": { "_id": 0, "errorCode": "$_id", "count": 1 } }
+          ],
+          "dailyTrend": [
+            {
+              "$group": {
+                "_id": {
+                  "$dateToString": {
+                    "format": "%Y-%m-%d",
+                    "date": "$createdAt",
+                    "timezone": "Asia/Ho_Chi_Minh"
+                  }
+                },
+                "calls": { "$sum": 1 },
+                "errors": { "$sum": { "$cond": [{ "$ne": ["$status", "SUCCESS"] }, 1, 0] } },
+                "totalTokens": {
+                  "$sum": {
+                    "$add": [
+                      { "$ifNull": ["$promptTokens", 0] },
+                      { "$ifNull": ["$completionTokens", 0] }
+                    ]
+                  }
+                }
+              }
+            },
+            { "$sort": { "_id": 1 } },
+            { "$project": { "_id": 0, "dateKey": "$_id", "calls": 1, "errors": 1, "totalTokens": 1 } }
+          ]
+        }
+      }
+    ]
+  }
+}

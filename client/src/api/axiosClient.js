@@ -53,6 +53,33 @@ axiosClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // Broadcast 429 Rate Limit Exceeded with Retry-After to global SystemStatusBanner
+    if (status === 429 && typeof window !== 'undefined') {
+      const retryHeader = Number(error.response?.headers?.['retry-after']);
+      const retryFromBody = Number(
+        error.response?.data?.error?.details?.retryAfterSeconds
+      );
+      const retryAfterSeconds =
+        Number.isFinite(retryFromBody) && retryFromBody > 0
+          ? Math.ceil(retryFromBody)
+          : Number.isFinite(retryHeader) && retryHeader > 0
+            ? Math.ceil(retryHeader)
+            : 60;
+
+      window.dispatchEvent(
+        new CustomEvent('app:rate-limited', {
+          detail: {
+            code: errorCode || 'RATE_LIMIT_EXCEEDED',
+            retryAfterSeconds,
+            message:
+              error.response?.data?.error?.message ||
+              'Tài khoản của bạn đang thao tác quá nhanh. Vui lòng chờ giây lát.',
+          },
+        })
+      );
+      return Promise.reject(error);
+    }
+
     // Silent token refresh when Access Token expires (FR-G02)
     if (
       status === 401 &&

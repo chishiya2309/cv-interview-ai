@@ -277,10 +277,30 @@ export function AiProcessingOverlay({ isOpen = true, mode = 'analyze' }) {
   return <AiProcessingOverlayContent mode={mode} />;
 }
 
+const THINKING_STAGES = [
+  'Đã ghi nhận câu trả lời · Đang đọc ngữ cảnh dự án...',
+  'Bit đang đánh giá chiều sâu kỹ thuật & độ khớp câu hỏi...',
+  'Đang soạn nhận xét ngắn & câu hỏi thích ứng tiếp theo...',
+];
+
 /**
  * Compact inline mascot bubble used inside the interview chat stream while AI evaluates a turn.
  */
-export function BitThinkingBubble({ label = 'Bit đang đánh giá câu trả lời và chuẩn bị câu tiếp theo...' }) {
+export function BitThinkingBubble({ label = null }) {
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [stageIdx, setStageIdx] = useState(0);
+
+  useEffect(() => {
+    const clock = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    const stageTimer = setInterval(() => {
+      setStageIdx((prev) => (prev < THINKING_STAGES.length - 1 ? prev + 1 : prev));
+    }, 3500);
+    return () => {
+      clearInterval(clock);
+      clearInterval(stageTimer);
+    };
+  }, []);
+
   return (
     <div
       role="status"
@@ -306,10 +326,17 @@ export function BitThinkingBubble({ label = 'Bit đang đánh giá câu trả l�
         </g>
       </svg>
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-[11px] font-semibold tracking-wider text-[#047857]">
-          NGƯỜI PHỎNG VẤN AI · ĐANG XỬ LÝ
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-mono text-[11px] font-semibold tracking-wider text-[#047857]">
+            NGƯỜI PHỎNG VẤN AI · ĐANG PHẢN HỒI
+          </p>
+          <span className="rounded-[2px] border border-[#A7F3D0] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#047857]">
+            {elapsedSec}s
+          </span>
+        </div>
+        <p className="mt-0.5 text-sm text-[#09090B]">
+          {label || THINKING_STAGES[stageIdx]}
         </p>
-        <p className="mt-0.5 text-sm text-[#09090B]">{label}</p>
       </div>
     </div>
   );

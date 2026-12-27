@@ -10,9 +10,18 @@ export async function loginApi(payload) {
   return res.data.data;
 }
 
+let inflightRefreshPromise = null;
+
 export async function refreshSessionApi() {
-  const res = await axiosClient.post('/auth/refresh');
-  return res.data.data;
+  if (!inflightRefreshPromise) {
+    inflightRefreshPromise = axiosClient
+      .post('/auth/refresh')
+      .then((res) => res.data.data)
+      .finally(() => {
+        inflightRefreshPromise = null;
+      });
+  }
+  return inflightRefreshPromise;
 }
 
 export async function logoutApi() {
