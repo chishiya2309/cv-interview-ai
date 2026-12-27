@@ -127,9 +127,11 @@ export async function inspectAndExtractPdf(buffer) {
   }
 
   // Attempt fast text extraction first (ADR-AI-02: Text-First + Vision Fallback)
+  // Pass a fresh Uint8Array (not a Node Buffer) because pdf-parse's bundled pdf.js
+  // corrupts XRef/Flate state across sequential calls on Node 24 when given a Buffer.
   let extractedText = '';
   try {
-    const parsed = await pdfParse(buffer);
+    const parsed = await pdfParse(new Uint8Array(buffer));
     extractedText = (parsed?.text || '').trim();
   } catch {
     extractedText = '';
