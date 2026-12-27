@@ -52,5 +52,4 @@ jobs:
             git reset --hard origin/main
             npm install --workspace=shared --workspace=server --omit=dev --ignore-scripts
             pm2 restart cv-interview-api --update-env
-            sleep 2
-            curl -fsS http://127.0.0.1:5000/api/v1/health
+            curl --retry 10 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:5000/api/v1/health
