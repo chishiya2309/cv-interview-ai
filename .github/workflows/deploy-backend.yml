@@ -1,0 +1,56 @@
+name: CI/CD Backend to AWS EC2
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - 'shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Run Server Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run server unit & integration tests
+        run: npm run test:server
+        env:
+          NODE_ENV: test
+
+  deploy:
+    name: Deploy Backend to EC2
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH to EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script_stop: true
+          script: |
+            cd /var/www/cv-interview-ai
+            git fetch origin main
+            git reset --hard origin/main
+            npm install --workspace=shared --workspace=server --omit=dev --ignore-scripts
+            pm2 restart cv-interview-api --update-env
+            sleep 2
+            curl -fsS http://127.0.0.1:5000/api/v1/health
