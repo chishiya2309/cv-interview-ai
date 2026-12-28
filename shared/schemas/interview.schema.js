@@ -113,6 +113,13 @@ const axisEvaluationLlmSchema = z.object({
   score: z.number().int().min(0).max(5),
 });
 
+export const starOutlineLlmSchema = z.object({
+  situation: z.string().trim().min(5).max(400),
+  task: z.string().trim().min(5).max(400),
+  action: z.string().trim().min(5).max(600),
+  result: z.string().trim().min(5).max(400),
+});
+
 export const topicEvaluationLlmSchema = z.object({
   topicIndex: z.number().int().min(0).max(4),
   axes: z.object({
@@ -123,6 +130,7 @@ export const topicEvaluationLlmSchema = z.object({
   strengths: z.array(z.string().trim().min(3).max(300)).min(1).max(3),
   improvements: z.array(z.string().trim().min(3).max(300)).min(1).max(3),
   idealAnswerOutline: z.string().trim().min(15).max(1000),
+  starOutline: starOutlineLlmSchema.optional().nullable().default(null),
 });
 
 export const interviewScorecardLlmSchema = z.object({

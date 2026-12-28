@@ -93,6 +93,8 @@ export const cvAnalyzeLlmOutputSchema = z
       niceToHave: z.array(z.string().trim().min(1)).default([]),
     }),
     rewriteSuggestions: z.array(rewriteSuggestionLlmSchema).max(5).default([]),
+    topHighlights: z.array(z.string().trim().min(5).max(240)).max(3).default([]),
+    sixSecondScanTip: z.string().trim().max(500).default(''),
   })
   .refine(
     (data) => {

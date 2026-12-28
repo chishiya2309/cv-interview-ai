@@ -127,6 +127,7 @@ export function InterviewScorecardPage() {
   const [error, setError] = useState(null);
   const [expandedTopics, setExpandedTopics] = useState({ 0: true });
   const [copiedTopicIdx, setCopiedTopicIdx] = useState(null);
+  const [copiedPrepSheet, setCopiedPrepSheet] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -161,11 +162,43 @@ export function InterviewScorecardPage() {
     setExpandedTopics(next);
   };
 
-  const handleCopyOutline = async (topicIndex, outline) => {
+  const handleCopyOutline = async (topic) => {
+    const text = topic.starOutline
+      ? [
+          `[Chủ đề ${topic.topicIndex + 1}: ${topic.topicName}]`,
+          `S (Tình huống): ${topic.starOutline.situation}`,
+          `T (Nhiệm vụ): ${topic.starOutline.task}`,
+          `A (Hành động): ${topic.starOutline.action}`,
+          `R (Kết quả): ${topic.starOutline.result}`,
+        ].join('\n')
+      : topic.idealAnswerOutline || '';
     try {
-      await navigator.clipboard.writeText(outline || '');
-      setCopiedTopicIdx(topicIndex);
+      await navigator.clipboard.writeText(text);
+      setCopiedTopicIdx(topic.topicIndex);
       setTimeout(() => setCopiedTopicIdx(null), 2000);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
+  const handleCopyPrepSheet = async (topics) => {
+    const escapeCell = (val) => String(val || '').replace(/\|/g, '\\|').replace(/\n+/g, ' ');
+    const rows = topics
+      .filter((t) => t.starOutline)
+      .map(
+        (t) =>
+          `| ${escapeCell(`${t.topicIndex + 1}. ${t.topicName}`)} | ${escapeCell(t.starOutline.situation)} | ${escapeCell(t.starOutline.task)} | ${escapeCell(t.starOutline.action)} | ${escapeCell(t.starOutline.result)} |`
+      );
+    const md = [
+      '| Chủ đề / Bối cảnh | S · Tình huống | T · Nhiệm vụ | A · Hành động | R · Kết quả |',
+      '| --- | --- | --- | --- | --- |',
+      ...rows,
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedPrepSheet(true);
+      setTimeout(() => setCopiedPrepSheet(false), 2000);
     } catch {
       // Ignore clipboard errors
     }
@@ -421,18 +454,20 @@ export function InterviewScorecardPage() {
                       </div>
                     </div>
 
-                    {/* Ideal Answer Outline + 1-click Copy */}
+                    {/* Ideal Answer Outline + STAR Breakdown + 1-click Copy */}
                     <div className="rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#09090B]">
                           <Lightbulb size={14} weight="fill" className="text-[#059669]" />
-                          <span>DÀN Ý CÂU TRẢ LỜI CHUẨN (BÁM SÁT CV)</span>
+                          <span>
+                            {topic.starOutline
+                              ? 'DÀN Ý TRẢ LỜI CHUẨN THEO KHUNG STAR (BÁM SÁT CV)'
+                              : 'DÀN Ý CÂU TRẢ LỜI CHUẨN (BÁM SÁT CV)'}
+                          </span>
                         </p>
                         <button
                           type="button"
-                          onClick={() =>
-                            handleCopyOutline(topic.topicIndex, topic.idealAnswerOutline)
-                          }
+                          onClick={() => handleCopyOutline(topic)}
                           className={`inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-[11px] font-semibold print:hidden ${
                             isCopied
                               ? 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
@@ -447,14 +482,38 @@ export function InterviewScorecardPage() {
                           ) : (
                             <>
                               <CopySimple size={12} />
-                              <span>Sao chép dàn ý</span>
+                              <span>{topic.starOutline ? 'Sao chép STAR' : 'Sao chép dàn ý'}</span>
                             </>
                           )}
                         </button>
                       </div>
-                      <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#27272A]">
-                        {topic.idealAnswerOutline}
-                      </p>
+
+                      {topic.starOutline ? (
+                        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {[
+                            { code: 'S', label: 'Tình huống', text: topic.starOutline.situation },
+                            { code: 'T', label: 'Nhiệm vụ', text: topic.starOutline.task },
+                            { code: 'A', label: 'Hành động', text: topic.starOutline.action },
+                            { code: 'R', label: 'Kết quả', text: topic.starOutline.result },
+                          ].map((cell) => (
+                            <div
+                              key={cell.code}
+                              className="rounded-[2px] border border-[#E4E4E7] bg-white p-3"
+                            >
+                              <p className="font-mono text-[10px] font-bold tracking-wider text-[#059669]">
+                                {cell.code} · {cell.label.toUpperCase()}
+                              </p>
+                              <p className="mt-1 text-xs leading-relaxed text-[#27272A]">
+                                {cell.text}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[#27272A]">
+                          {topic.idealAnswerOutline}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -463,6 +522,82 @@ export function InterviewScorecardPage() {
           })}
         </div>
       </section>
+
+      {/* STAR Interview Prep Sheet (5-column quick review table for 15–30 min pre-interview prep) */}
+      {(sc.topicEvaluations || []).some((t) => Boolean(t.starOutline)) && (
+        <section className="mt-8 break-inside-avoid rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-[11px] font-semibold tracking-wider text-[#059669]">
+                BẢNG CHUẨN BỊ PHỎNG VẤN STAR · ÔN NHANH 15–30 PHÚT TRƯỚC GIỜ G
+              </p>
+              <h2 className="mt-1 text-base font-bold text-[#09090B]">
+                Tài liệu ôn tập 5 cột (Bối cảnh · S · T · A · R)
+              </h2>
+              <p className="mt-1 text-xs text-[#52525B]">
+                Tổng hợp dàn ý STAR bám sát CV của bạn. Thay các biến giữ chỗ như <code className="font-mono text-[#09090B]">[X%]</code> bằng số liệu thật từ dự án để trả lời tự nhiên và súc tích.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCopyPrepSheet(sc.topicEvaluations || [])}
+              className={`inline-flex items-center gap-1.5 rounded-[2px] border px-3 py-1.5 text-xs font-semibold print:hidden ${
+                copiedPrepSheet
+                  ? 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
+                  : 'border-[#09090B] bg-white text-[#09090B] hover:bg-[#09090B] hover:text-white'
+              }`}
+            >
+              {copiedPrepSheet ? (
+                <>
+                  <Check size={13} weight="bold" />
+                  <span>Đã sao chép bảng</span>
+                </>
+              ) : (
+                <>
+                  <CopySimple size={13} />
+                  <span>Sao chép bảng STAR (Markdown)</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-y border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[11px] text-[#52525B]">
+                  <th className="w-[18%] px-3 py-2.5 font-semibold">Chủ đề / Bối cảnh</th>
+                  <th className="w-[20%] px-3 py-2.5 font-semibold">S · Tình huống</th>
+                  <th className="w-[18%] px-3 py-2.5 font-semibold">T · Nhiệm vụ</th>
+                  <th className="w-[24%] px-3 py-2.5 font-semibold">A · Hành động</th>
+                  <th className="w-[20%] px-3 py-2.5 font-semibold">R · Kết quả</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E4E4E7] align-top text-[#27272A]">
+                {(sc.topicEvaluations || [])
+                  .filter((t) => Boolean(t.starOutline))
+                  .map((t) => (
+                    <tr key={`prep-${t.topicIndex}`} className="hover:bg-[#FAFAFA]/60">
+                      <td className="px-3 py-3 font-semibold text-[#09090B]">
+                        <span>
+                          {t.topicIndex + 1}. {t.topicName}
+                        </span>
+                        <span className="mt-1 block font-mono text-[10px] font-normal text-[#52525B]">
+                          {t.topicTag}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 leading-relaxed">{t.starOutline.situation}</td>
+                      <td className="px-3 py-3 leading-relaxed">{t.starOutline.task}</td>
+                      <td className="px-3 py-3 leading-relaxed">{t.starOutline.action}</td>
+                      <td className="px-3 py-3 leading-relaxed text-[#065F46]">
+                        {t.starOutline.result}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-6 print:hidden">
         <Link

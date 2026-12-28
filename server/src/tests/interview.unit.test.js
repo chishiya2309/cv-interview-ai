@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { interviewScorecardLlmSchema } from '@cv-ai/shared/schemas/interview.schema.js';
 import {
   calculateInterviewScorecard,
   computeAllowedActions,
@@ -126,5 +127,59 @@ describe('Interview Calculator & Hard DB Guardrails — Unit Tests', () => {
       structure: 4.5,
       practical: 3.5,
     });
+    expect(result.interviewScorecard.topicEvaluations[0].starOutline).toBeNull();
+  });
+
+  it('validates and preserves optional starOutline while staying 100% backward compatible', () => {
+    const legacyPayload = {
+      topicEvaluations: [
+        {
+          topicIndex: 0,
+          axes: {
+            technical: { score: 4, evidence: 'Explained JWT flow clearly.' },
+            structure: { score: 4, evidence: 'Structured step by step.' },
+            practical: { score: 4, evidence: 'Referenced E-Commerce project.' },
+          },
+          strengths: ['Clear flow'],
+          improvements: ['Mention rotation'],
+          idealAnswerOutline: 'Explain token lifecycle and revocation strategy.',
+        },
+      ],
+      overallFeedback: 'Good performance across answered topics.',
+    };
+
+    const parsedLegacy = interviewScorecardLlmSchema.parse(legacyPayload);
+    expect(parsedLegacy.topicEvaluations[0].starOutline).toBeNull();
+
+    const starPayload = {
+      ...legacyPayload,
+      topicEvaluations: [
+        {
+          ...legacyPayload.topicEvaluations[0],
+          starOutline: {
+            situation: 'Dự án E-Commerce gặp lỗi hết hạn phiên khi nhiều người dùng truy cập.',
+            task: 'Thiết kế lại luồng Access/Refresh Token an toàn trong 1 tuần.',
+            action: 'Triển khai cơ chế Refresh Token rotation với HttpOnly cookie.',
+            result: 'Giảm [X%] lỗi đăng nhập lại và vượt qua toàn bộ kiểm thử bảo mật.',
+          },
+        },
+      ],
+    };
+
+    const parsedStar = interviewScorecardLlmSchema.parse(starPayload);
+    expect(parsedStar.topicEvaluations[0].starOutline).toEqual(
+      starPayload.topicEvaluations[0].starOutline
+    );
+
+    const calculated = calculateInterviewScorecard({
+      llmScorecard: parsedStar,
+      interviewPlan: [{ topicIndex: 0, topicName: 'JWT Auth', topicTag: 'Auth/Security' }],
+      answeredTopicIndices: [0],
+      interviewWeights: { technical: 45, structure: 30, practical: 25 },
+    });
+
+    expect(calculated.interviewScorecard.topicEvaluations[0].starOutline).toEqual(
+      starPayload.topicEvaluations[0].starOutline
+    );
   });
 });
