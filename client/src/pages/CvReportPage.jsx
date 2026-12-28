@@ -13,6 +13,7 @@ import { extractApiError } from '../api/axiosClient.js';
 import { useAuth } from '../context/useAuth.js';
 import { RewriteSuggestionCard } from '../components/RewriteSuggestionCard.jsx';
 import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
+import { NotFoundState } from '../components/NotFoundState.jsx';
 import { CvUploadModal } from '../components/CvUploadModal.jsx';
 
 const CRITERIA_LABELS = {
@@ -89,11 +90,14 @@ export function CvReportPage() {
 
   if (error || !data?.report) {
     return (
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
-          {error || 'Phiên bản CV này chưa có báo cáo phân tích.'}
-        </div>
-      </main>
+      <NotFoundState
+        code="404"
+        badge="CV REPORT 404 · KHÔNG TÌM THẤY"
+        title="Bit không tìm thấy báo cáo phân tích CV"
+        description="Phiên bản CV này có thể chưa được phân tích, đã bị xóa hoặc liên kết không hợp lệ."
+        detail={error}
+        primaryAction={{ label: 'Về danh sách Workspaces', to: '/workspaces' }}
+      />
     );
   }
 
