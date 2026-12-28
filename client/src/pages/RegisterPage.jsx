@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { registerSchema } from '@cv-ai/shared/schemas/auth.schema.js';
 import { useAuth } from '../context/useAuth.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { PasswordInput } from '../components/PasswordInput.jsx';
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -108,14 +109,12 @@ export function RegisterPage() {
             >
               Mật khẩu
             </label>
-            <input
+            <PasswordInput
               id="reg-password"
-              type="password"
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Tối thiểu 8 ký tự, gồm chữ và số"
-              className="w-full rounded-[2px] border border-[#D4D4D8] bg-white px-3 py-2 text-sm text-[#09090B] focus:border-[#059669] focus:outline-none"
             />
             <p className="text-xs text-[#52525B]">
               Tối thiểu 8 ký tự, bao gồm ít nhất 1 chữ cái và 1 chữ số.
