@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Broom,
-  CheckCircle,
   Key,
   ShieldCheck,
   Trash,
   UserCircle,
-  WarningCircle,
 } from '@phosphor-icons/react';
 import { useAuth } from '../context/useAuth.js';
+import { useToast } from '../context/useToast.js';
 import {
   changePasswordApi,
   clearAllClientCvDrafts,
@@ -22,22 +21,20 @@ import { PasswordInput } from '../components/PasswordInput.jsx';
 
 export function ProfilePage() {
   const { user, quota, logout, refreshProfile } = useAuth();
+  const { toast } = useToast();
   const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwdSaving, setPwdSaving] = useState(false);
-  const [pwdMsg, setPwdMsg] = useState(null);
 
   const [dataSummary, setDataSummary] = useState(null);
   const [purgePassword, setPurgePassword] = useState('');
   const [purging, setPurging] = useState(false);
-  const [purgeMsg, setPurgeMsg] = useState(null);
 
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const [deleteErr, setDeleteErr] = useState(null);
 
   useEffect(() => {
     if (user?.role !== 'candidate') return undefined;
@@ -54,14 +51,13 @@ export function ProfilePage() {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    setPwdMsg(null);
 
     if (newPassword.length < 8) {
-      setPwdMsg({ type: 'error', text: 'Mật khẩu mới cần tối thiểu 8 ký tự.' });
+      toast.error('Mật khẩu mới cần tối thiểu 8 ký tự.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPwdMsg({ type: 'error', text: 'Mật khẩu xác nhận chưa khớp.' });
+      toast.error('Mật khẩu xác nhận chưa khớp.');
       return;
     }
 
@@ -71,14 +67,12 @@ export function ProfilePage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPwdMsg({
-        type: 'success',
-        text:
-          res?.message ||
-          'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.',
-      });
+      toast.success(
+        res?.message ||
+          'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.'
+      );
     } catch (err) {
-      setPwdMsg({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     } finally {
       setPwdSaving(false);
     }
@@ -86,9 +80,8 @@ export function ProfilePage() {
 
   const handlePurgePrivacyData = async (e) => {
     e.preventDefault();
-    setPurgeMsg(null);
     if (!purgePassword) {
-      setPurgeMsg({ type: 'error', text: 'Vui lòng nhập mật khẩu hiện tại để xác nhận.' });
+      toast.error('Vui lòng nhập mật khẩu hiện tại để xác nhận.');
       return;
     }
 
@@ -105,10 +98,9 @@ export function ProfilePage() {
       await refreshProfile();
       const freshSummary = await getUserDataSummaryApi().catch(() => null);
       if (freshSummary) setDataSummary(freshSummary);
-      setPurgeMsg({
-        type: 'success',
-        text: `${res.message}${clearedLocal > 0 ? ` (Đã dọn thêm ${clearedLocal} bản nháp trên trình duyệt.)` : ''}`,
-      });
+      toast.success(
+        `${res.message}${clearedLocal > 0 ? ` (Đã dọn thêm ${clearedLocal} bản nháp trên trình duyệt.)` : ''}`
+      );
     } catch (err) {
       const apiErr = extractApiError(err);
       if (apiErr.code === 'ACTIVE_INTERVIEW_EXISTS') {
@@ -123,13 +115,13 @@ export function ProfilePage() {
             await refreshProfile();
             const freshSummary = await getUserDataSummaryApi().catch(() => null);
             if (freshSummary) setDataSummary(freshSummary);
-            setPurgeMsg({ type: 'success', text: res.message });
+            toast.success(res.message);
           } catch (forceErr) {
-            setPurgeMsg({ type: 'error', text: extractApiError(forceErr).message });
+            toast.error(extractApiError(forceErr).message);
           }
         }
       } else {
-        setPurgeMsg({ type: 'error', text: apiErr.message });
+        toast.error(apiErr.message);
       }
     } finally {
       setPurging(false);
@@ -138,9 +130,8 @@ export function ProfilePage() {
 
   const handleDeleteAccount = async (e) => {
     e.preventDefault();
-    setDeleteErr(null);
     if (!deletePassword) {
-      setDeleteErr('Vui lòng nhập mật khẩu hiện tại để xác nhận xóa tài khoản.');
+      toast.error('Vui lòng nhập mật khẩu hiện tại để xác nhận xóa tài khoản.');
       return;
     }
 
@@ -154,6 +145,7 @@ export function ProfilePage() {
       await deleteAccountApi({ password: deletePassword, force: false });
       clearAllClientCvDrafts();
       await logout();
+      toast.success('Đã xóa vĩnh viễn tài khoản.');
       navigate('/', { replace: true });
     } catch (err) {
       const apiErr = extractApiError(err);
@@ -166,14 +158,15 @@ export function ProfilePage() {
             await deleteAccountApi({ password: deletePassword, force: true });
             clearAllClientCvDrafts();
             await logout();
+            toast.success('Đã xóa vĩnh viễn tài khoản.');
             navigate('/', { replace: true });
             return;
           } catch (forceErr) {
-            setDeleteErr(extractApiError(forceErr).message);
+            toast.error(extractApiError(forceErr).message);
           }
         }
       } else {
-        setDeleteErr(apiErr.message);
+        toast.error(apiErr.message);
       }
     } finally {
       setDeleting(false);
@@ -299,19 +292,6 @@ export function ProfilePage() {
           Sau khi đổi mật khẩu thành công, hệ thống sẽ tự động đăng xuất toàn bộ phiên đăng nhập trên các thiết bị khác.
         </p>
 
-        {pwdMsg && (
-          <div
-            className={`mt-4 flex items-center gap-2 rounded-[2px] border px-4 py-3 text-xs font-medium ${
-              pwdMsg.type === 'error'
-                ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
-                : 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
-            }`}
-          >
-            {pwdMsg.type === 'error' ? <WarningCircle size={15} /> : <CheckCircle size={15} />}
-            <span>{pwdMsg.text}</span>
-          </div>
-        )}
-
         <form onSubmit={handleChangePassword} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <label htmlFor="cur-pwd" className="block text-xs font-medium text-[#52525B]">
@@ -413,19 +393,6 @@ export function ProfilePage() {
               </div>
             )}
 
-            {purgeMsg && (
-              <div
-                className={`mt-4 flex items-center gap-2 rounded-[2px] border px-4 py-3 text-xs font-medium ${
-                  purgeMsg.type === 'error'
-                    ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
-                    : 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
-                }`}
-              >
-                {purgeMsg.type === 'error' ? <WarningCircle size={15} /> : <CheckCircle size={15} />}
-                <span>{purgeMsg.text}</span>
-              </div>
-            )}
-
             <form onSubmit={handlePurgePrivacyData} className="mt-4 flex flex-wrap items-end gap-3">
               <div className="w-full max-w-xs">
                 <label htmlFor="purge-pwd" className="block text-xs font-medium text-[#52525B]">
@@ -462,10 +429,6 @@ export function ProfilePage() {
             <p className="mt-1 text-xs leading-relaxed text-[#7F1D1D]">
               Xóa sạch tài khoản, toàn bộ Không gian ứng tuyển, CV, lịch sử phỏng vấn, bản nháp trình duyệt và ẩn danh hóa hoàn toàn nhật ký kỹ thuật. Hành động này không thể khôi phục.
             </p>
-
-            {deleteErr && (
-              <p className="mt-3 text-xs font-semibold text-[#DC2626]">{deleteErr}</p>
-            )}
 
             <form onSubmit={handleDeleteAccount} className="mt-4 flex flex-wrap items-end gap-3">
               <div className="w-full max-w-xs">

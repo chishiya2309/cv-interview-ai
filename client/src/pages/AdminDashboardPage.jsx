@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   ArrowsClockwise,
   ChartBar,
-  CheckCircle,
   DownloadSimple,
   FileText,
   LockSimple,
@@ -12,7 +11,6 @@ import {
   SlidersHorizontal,
   Trash,
   Users,
-  WarningCircle,
 } from '@phosphor-icons/react';
 import {
   createAdminSampleJdApi,
@@ -28,6 +26,7 @@ import {
   updateAdminUserStatusApi,
 } from '../api/admin.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { useToast } from '../context/useToast.js';
 import { DashboardSkeleton } from '../components/PageSkeleton.jsx';
 
 const RANGES = [
@@ -107,8 +106,8 @@ export function AdminDashboardPage() {
     targetLevel: 'Intern',
     jdText: '',
   });
+  const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const [banner, setBanner] = useState(null);
 
   const loadObservability = async (selectedRange) => {
     setIsLoading(true);
@@ -116,7 +115,7 @@ export function AdminDashboardPage() {
       const data = await getAdminObservabilityApi(selectedRange);
       setObs(data);
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     } finally {
       setIsLoading(false);
     }
@@ -132,7 +131,7 @@ export function AdminDashboardPage() {
       const data = await getAdminUsersApi({ search, status, page, limit: 15 });
       setUsersData(data);
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     } finally {
       setIsLoading(false);
     }
@@ -157,7 +156,7 @@ export function AdminDashboardPage() {
       const data = await getAdminConfigApi();
       setConfig(data);
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     } finally {
       setIsLoading(false);
     }
@@ -171,7 +170,7 @@ export function AdminDashboardPage() {
           if (active) setObs(data);
         })
         .catch((err) => {
-          if (active) setBanner({ type: 'error', text: extractApiError(err).message });
+          if (active) toast.error(extractApiError(err).message);
         });
     } else if (activeTab === 'users') {
       getAdminUsersApi({ search: appliedUserSearch, status: userStatusFilter, page: userPage, limit: 15 })
@@ -179,7 +178,7 @@ export function AdminDashboardPage() {
           if (active) setUsersData(data);
         })
         .catch((err) => {
-          if (active) setBanner({ type: 'error', text: extractApiError(err).message });
+          if (active) toast.error(extractApiError(err).message);
         });
     } else if (activeTab === 'config') {
       getAdminConfigApi()
@@ -187,7 +186,7 @@ export function AdminDashboardPage() {
           if (active) setConfig(data);
         })
         .catch((err) => {
-          if (active) setBanner({ type: 'error', text: extractApiError(err).message });
+          if (active) toast.error(extractApiError(err).message);
         });
     } else if (activeTab === 'sampleJds') {
       getAdminSampleJdsApi()
@@ -195,13 +194,13 @@ export function AdminDashboardPage() {
           if (active) setSampleJds(items);
         })
         .catch((err) => {
-          if (active) setBanner({ type: 'error', text: extractApiError(err).message });
+          if (active) toast.error(extractApiError(err).message);
         });
     }
     return () => {
       active = false;
     };
-  }, [activeTab, range, appliedUserSearch, userStatusFilter, userPage]);
+  }, [activeTab, range, appliedUserSearch, userStatusFilter, userPage, toast]);
 
   const handleToggleLock = async (user) => {
     const nextStatus = user.status === 'locked' ? 'active' : 'locked';
@@ -213,16 +212,14 @@ export function AdminDashboardPage() {
 
     try {
       await updateAdminUserStatusApi(user.id, { status: nextStatus, lockReason: reason });
-      setBanner({
-        type: 'success',
-        text:
-          nextStatus === 'locked'
-            ? `Đã khóa tài khoản ${user.email} và thu hồi phiên đăng nhập.`
-            : `Đã mở khóa tài khoản ${user.email}.`,
-      });
+      toast.success(
+        nextStatus === 'locked'
+          ? `Đã khóa tài khoản ${user.email} và thu hồi phiên đăng nhập.`
+          : `Đã mở khóa tài khoản ${user.email}.`
+      );
       await loadUsers({ search: userSearch, status: userStatusFilter, page: userPage });
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -244,10 +241,10 @@ export function AdminDashboardPage() {
         dailyCvQuota: parseVal(cvInput),
         dailyInterviewQuota: parseVal(ivInput),
       });
-      setBanner({ type: 'success', text: `Đã cập nhật hạn mức riêng cho ${user.email}.` });
+      toast.success(`Đã cập nhật hạn mức riêng cho ${user.email}.`);
       await loadUsers({ search: userSearch, status: userStatusFilter, page: userPage });
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -261,9 +258,9 @@ export function AdminDashboardPage() {
         defaultDailyParseQuota: Number(config.quotas.defaultDailyParseQuota),
       });
       setConfig(updated);
-      setBanner({ type: 'success', text: 'Đã cập nhật hạn mức mặc định toàn hệ thống.' });
+      toast.success('Đã cập nhật hạn mức mặc định toàn hệ thống.');
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -277,12 +274,9 @@ export function AdminDashboardPage() {
     try {
       const updated = await updateAdminRubricsApi(config.rubrics);
       setConfig(updated);
-      setBanner({
-        type: 'success',
-        text: `Đã lưu bảng trọng số mới (Rubric v${updated.rubricVersion}).`,
-      });
+      toast.success(`Đã lưu bảng trọng số mới (Rubric v${updated.rubricVersion}).`);
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -295,10 +289,7 @@ export function AdminDashboardPage() {
           }
         : prev
     );
-    setBanner({
-      type: 'success',
-      text: 'Đã nạp lại bộ trọng số mặc định chuẩn (chưa lưu lên máy chủ).',
-    });
+    toast.info('Đã nạp lại bộ trọng số mặc định chuẩn (chưa lưu lên máy chủ).');
   };
 
   const handleCreateSampleJd = async (e) => {
@@ -307,9 +298,9 @@ export function AdminDashboardPage() {
       const created = await createAdminSampleJdApi(newJd);
       setSampleJds((prev) => [created, ...prev]);
       setNewJd({ title: '', roleCategory: 'Backend', targetLevel: 'Intern', jdText: '' });
-      setBanner({ type: 'success', text: `Đã thêm JD mẫu "${created.title}".` });
+      toast.success(`Đã thêm JD mẫu "${created.title}".`);
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -318,7 +309,7 @@ export function AdminDashboardPage() {
       const updated = await updateAdminSampleJdApi(jd.id, { isActive: !jd.isActive });
       setSampleJds((prev) => prev.map((item) => (item.id === jd.id ? updated : item)));
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -327,9 +318,9 @@ export function AdminDashboardPage() {
     try {
       await deleteAdminSampleJdApi(jd.id);
       setSampleJds((prev) => prev.filter((item) => item.id !== jd.id));
-      setBanner({ type: 'success', text: `Đã xóa JD mẫu "${jd.title}".` });
+      toast.success(`Đã xóa JD mẫu "${jd.title}".`);
     } catch (err) {
-      setBanner({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -394,24 +385,6 @@ export function AdminDashboardPage() {
           })}
         </div>
       </div>
-
-      {banner && (
-        <div
-          className={`mt-5 flex items-center justify-between rounded-[2px] border px-4 py-3 text-xs font-medium ${
-            banner.type === 'error'
-              ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
-              : 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
-          }`}
-        >
-          <span className="inline-flex items-center gap-2">
-            {banner.type === 'error' ? <WarningCircle size={15} /> : <CheckCircle size={15} />}
-            <span>{banner.text}</span>
-          </span>
-          <button type="button" onClick={() => setBanner(null)} className="font-mono underline">
-            Đóng
-          </button>
-        </div>
-      )}
 
       {/* TAB 1: ZERO-PII OBSERVABILITY */}
       {activeTab === 'observability' && (

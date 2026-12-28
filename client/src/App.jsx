@@ -1,7 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { ToastProvider } from './context/ToastContext.jsx';
 import { Navbar } from './components/Navbar.jsx';
 import { SystemStatusBanner } from './components/SystemStatusBanner.jsx';
+import { ToastViewport } from './components/ToastViewport.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
@@ -22,10 +24,12 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="min-h-[100dvh] bg-[#FAFAFA] text-[#09090B]">
-          <Navbar />
-          <SystemStatusBanner />
-          <ErrorBoundary>
+        <ToastProvider>
+          <div className="min-h-[100dvh] bg-[#FAFAFA] text-[#09090B]">
+            <Navbar />
+            <SystemStatusBanner />
+            <ToastViewport />
+            <ErrorBoundary>
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -112,8 +116,9 @@ export function App() {
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-          </ErrorBoundary>
-        </div>
+            </ErrorBoundary>
+          </div>
+        </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
   );
