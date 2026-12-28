@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginSchema } from '@cv-ai/shared/schemas/auth.schema.js';
 import { useAuth } from '../context/useAuth.js';
@@ -13,7 +13,24 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState(null);
+  const [retrySeconds, setRetrySeconds] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (retrySeconds <= 0) return undefined;
+    const timer = setInterval(() => {
+      setRetrySeconds((prev) => {
+        if (prev <= 1) {
+          setServerError((err) =>
+            err?.code === 'LOGIN_RATE_LIMITED' ? null : err
+          );
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retrySeconds]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,7 +54,12 @@ export function LoginPage() {
       const user = await login(parsed.data);
       navigate(user.role === 'admin' ? '/admin' : '/workspaces', { replace: true });
     } catch (err) {
-      setServerError(extractApiError(err));
+      const apiErr = extractApiError(err);
+      setServerError(apiErr);
+      if (apiErr.code === 'LOGIN_RATE_LIMITED') {
+        const seconds = Number(apiErr.details?.retryAfterSeconds) || 30;
+        setRetrySeconds(Math.max(1, Math.ceil(seconds)));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -78,7 +100,13 @@ export function LoginPage() {
               type="email"
               autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (retrySeconds > 0) setRetrySeconds(0);
+                if (serverError?.code === 'LOGIN_RATE_LIMITED') {
+                  setServerError(null);
+                }
+              }}
               placeholder="ban@example.com"
               className="w-full rounded-[2px] border border-[#D4D4D8] bg-white px-3 py-2 text-sm text-[#09090B] focus:border-[#059669] focus:outline-none"
             />
@@ -108,10 +136,14 @@ export function LoginPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-[2px] bg-[#059669] px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:bg-[#047857] active:scale-[0.98] disabled:opacity-60"
+            disabled={isSubmitting || retrySeconds > 0}
+            className="w-full rounded-[2px] bg-[#059669] px-4 py-2.5 text-sm font-semibold text-white transition-transform hover:bg-[#047857] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+            {isSubmitting
+              ? 'Đang đăng nhập...'
+              : retrySeconds > 0
+                ? `Thử lại sau ${retrySeconds}s`
+                : 'Đăng nhập'}
           </button>
         </form>
 

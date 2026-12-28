@@ -1,10 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle,
   ClockCountdown,
   WifiSlash,
   X,
 } from '@phosphor-icons/react';
+import { useAuth } from '../context/useAuth.js';
+
+function formatCountdown(seconds) {
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = String(seconds % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
 
 /**
  * Global non-intrusive status banner handling:
@@ -12,11 +20,22 @@ import {
  * 2. HTTP 429 Rate Limit Exceeded with live Retry-After countdown
  */
 export function SystemStatusBanner() {
+  const { user } = useAuth();
+  const currentSessionKey = user?.id ?? null;
+  const sessionKeyRef = useRef(currentSessionKey);
+
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [showReconnected, setShowReconnected] = useState(false);
-  const [rateLimit, setRateLimit] = useState(null); // { message, remainingSec }
+  const [rateLimit, setRateLimit] = useState(null); // { message, remainingSec, sessionKey }
+
+  useEffect(() => {
+    sessionKeyRef.current = currentSessionKey;
+  }, [currentSessionKey]);
+
+  const activeRateLimit =
+    rateLimit && rateLimit.sessionKey === currentSessionKey ? rateLimit : null;
 
   useEffect(() => {
     let reconnectTimer = null;
@@ -39,6 +58,7 @@ export function SystemStatusBanner() {
       setRateLimit({
         message: message || 'Tài khoản thao tác quá nhanh.',
         remainingSec: Math.max(1, Number(retryAfterSeconds) || 60),
+        sessionKey: sessionKeyRef.current,
       });
     };
 
@@ -55,7 +75,7 @@ export function SystemStatusBanner() {
   }, []);
 
   useEffect(() => {
-    if (!rateLimit || rateLimit.remainingSec <= 0) return undefined;
+    if (!activeRateLimit || activeRateLimit.remainingSec <= 0) return undefined;
     const timer = setInterval(() => {
       setRateLimit((prev) => {
         if (!prev || prev.remainingSec <= 1) return null;
@@ -63,9 +83,9 @@ export function SystemStatusBanner() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [rateLimit]);
+  }, [activeRateLimit]);
 
-  if (isOnline && !showReconnected && !rateLimit) {
+  if (isOnline && !showReconnected && !activeRateLimit) {
     return null;
   }
 
@@ -97,7 +117,7 @@ export function SystemStatusBanner() {
         </div>
       )}
 
-      {rateLimit && (
+      {activeRateLimit && (
         <div
           role="alert"
           className="border-b border-[#DC2626] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#991B1B]"
@@ -106,9 +126,9 @@ export function SystemStatusBanner() {
             <span className="inline-flex items-center gap-2">
               <ClockCountdown size={15} weight="bold" className="shrink-0 text-[#DC2626]" />
               <span>
-                {rateLimit.message}{' '}
+                {activeRateLimit.message}{' '}
                 <strong className="font-mono text-[#DC2626]">
-                  (Thử lại sau {rateLimit.remainingSec}s)
+                  (Thử lại sau {formatCountdown(activeRateLimit.remainingSec)})
                 </strong>
               </span>
             </span>
