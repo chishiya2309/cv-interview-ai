@@ -161,6 +161,12 @@ export async function callMockStructured({
             placeholdersNote: 'Thay [N], [M], [X ms] bằng số lượng endpoint và thông số đo thực tế từ dự án của bạn.',
           },
         ],
+        topHighlights: [
+          'Kỹ năng Backend khớp trực tiếp JD với Node.js, Express.js, MongoDB và xác thực JWT.',
+          'Đồ án E-Commerce REST API thể hiện rõ năng lực triển khai chức năng thực tế và tối ưu truy vấn.',
+        ],
+        sixSecondScanTip:
+          'Đẩy nhóm Kỹ năng cốt lõi và dự án E-Commerce REST API lên 1/3 đầu trang kèm động từ hành động mạnh ở đầu mỗi gạch đầu dòng để HR nắm ngay thế mạnh trong 6 giây đầu.',
       }),
       promptTokens: 540,
       completionTokens: 420,
@@ -302,6 +308,12 @@ export async function callMockStructured({
           improvements: ['Bổ sung thêm cách xử lý edge case và đánh đổi (trade-off) trong thực tế.'],
           idealAnswerOutline:
             '1. Định nghĩa ngắn gọn cơ chế cốt lõi. 2. Cách áp dụng cụ thể trong dự án trên CV. 3. Xử lý lỗi, bảo mật và tối ưu hiệu năng.',
+          starOutline: {
+            situation: `Trong đồ án Backend trên CV ở chủ đề #${idx + 1}, hệ thống gặp nút thắt về bảo mật và hiệu năng khi tăng số lượng request đồng thời.`,
+            task: `Đảm nhận thiết kế lại luồng xử lý chính cho chủ đề #${idx + 1} đảm bảo ổn định trước hạn nộp dự án.`,
+            action: `Thiết kế và triển khai cơ chế kiểm soát lỗi, chuẩn hóa schema và tối ưu truy vấn cho module #${idx + 1}.`,
+            result: `Giảm thời gian phản hồi xuống dưới [X ms] và vượt qua [N] kịch bản kiểm thử tích hợp mà không phát sinh lỗi nghiêm trọng.`,
+          },
         })),
         overallFeedback:
           'Ứng viên có nền tảng kỹ thuật tốt so với cấp độ mục tiêu, trình bày dễ hiểu. Nên luyện thêm phần phân tích trade-off và xử lý tình huống sự cố thực tế.',

@@ -134,6 +134,19 @@ export function calculateInterviewScorecard({
       idealAnswerOutline:
         rawEval?.idealAnswerOutline ||
         'Trình bày khái niệm cốt lõi → cách triển khai trong dự án thực tế → đánh đổi (trade-off) và cách xử lý lỗi.',
+      starOutline:
+        rawEval?.starOutline &&
+        rawEval.starOutline.situation &&
+        rawEval.starOutline.task &&
+        rawEval.starOutline.action &&
+        rawEval.starOutline.result
+          ? {
+              situation: rawEval.starOutline.situation,
+              task: rawEval.starOutline.task,
+              action: rawEval.starOutline.action,
+              result: rawEval.starOutline.result,
+            }
+          : null,
     };
   });
 
