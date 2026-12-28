@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { Navbar } from './components/Navbar.jsx';
@@ -19,6 +19,7 @@ import { InterviewScorecardPage } from './pages/InterviewScorecardPage.jsx';
 import { AdminDashboardPage } from './pages/AdminDashboardPage.jsx';
 import { CandidateDashboardPage } from './pages/CandidateDashboardPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
+import { NotFoundPage } from './pages/NotFoundPage.jsx';
 
 export function App() {
   return (
@@ -114,7 +115,7 @@ export function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
             </ErrorBoundary>
           </div>

@@ -13,6 +13,7 @@ import {
 import { useWorkspaceDetail } from '../hooks/useWorkspaceDetail.js';
 import { CvUploadModal } from '../components/CvUploadModal.jsx';
 import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
+import { NotFoundState } from '../components/NotFoundState.jsx';
 import {
   listWorkspaceInterviewsApi,
   startInterviewApi,
@@ -113,19 +114,15 @@ export function WorkspaceDetailPage() {
 
   if (error || !workspace) {
     return (
-      <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-5 text-sm text-[#DC2626]">
-          <p>{error || 'Không tìm thấy Workspace.'}</p>
-          <div className="mt-3 flex gap-3">
-            <Link to="/workspaces" className="font-semibold underline">
-              Quay lại danh sách
-            </Link>
-            <button type="button" onClick={reload} className="font-semibold underline">
-              Thử lại
-            </button>
-          </div>
-        </div>
-      </main>
+      <NotFoundState
+        code="404"
+        badge="WORKSPACE 404 · KHÔNG TÌM THẤY"
+        title="Bit không tìm thấy vị trí ứng tuyển này"
+        description="Không gian ứng tuyển này có thể đã được bạn xóa vĩnh viễn hoặc liên kết không khớp với tài khoản hiện tại."
+        detail={error}
+        primaryAction={{ label: 'Về danh sách Workspaces', to: '/workspaces' }}
+        onRetry={reload}
+      />
     );
   }
 

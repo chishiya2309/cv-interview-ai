@@ -16,6 +16,7 @@ import { useAuth } from '../context/useAuth.js';
 import { useToast } from '../context/useToast.js';
 import { extractApiError } from '../api/axiosClient.js';
 import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
+import { NotFoundState } from '../components/NotFoundState.jsx';
 
 export function CvDraftEditorPage() {
   const { cvId } = useParams();
@@ -53,11 +54,14 @@ export function CvDraftEditorPage() {
 
   if (error || !cv || !parsedData) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-        <div className="rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
-          {error || 'Không tìm thấy bản nháp CV.'}
-        </div>
-      </main>
+      <NotFoundState
+        code="404"
+        badge="CV DRAFT 404 · KHÔNG TÌM THẤY"
+        title="Bit không tìm thấy bản nháp CV này"
+        description="Bản nháp CV có thể đã bị xóa hoặc bạn không có quyền truy cập vào dữ liệu này."
+        detail={error}
+        primaryAction={{ label: 'Về danh sách Workspaces', to: '/workspaces' }}
+      />
     );
   }
 

@@ -26,6 +26,7 @@ import {
 import { useSpeechToText } from '../hooks/useSpeechToText.js';
 import { useTextToSpeech } from '../hooks/useTextToSpeech.js';
 import { analyzeSpeechDelivery } from '../utils/speechMetrics.js';
+import { NotFoundState } from '../components/NotFoundState.jsx';
 import {
   AiProcessingOverlay,
   BitThinkingBubble,
@@ -290,26 +291,15 @@ export function InterviewRoomPage() {
 
   if (!session) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-        <div className="rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-6 text-sm text-[#DC2626]">
-          <p className="font-semibold">{error || 'Không tìm thấy phiên phỏng vấn.'}</p>
-          <div className="mt-4 flex gap-3">
-            <button
-              type="button"
-              onClick={reload}
-              className="rounded-[2px] border border-[#DC2626] px-3 py-1.5 text-xs font-semibold"
-            >
-              Thử lại
-            </button>
-            <Link
-              to="/workspaces"
-              className="rounded-[2px] bg-[#09090B] px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              Về danh sách vị trí
-            </Link>
-          </div>
-        </div>
-      </main>
+      <NotFoundState
+        code="404"
+        badge="INTERVIEW 404 · KHÔNG TÌM THẤY"
+        title="Bit không tìm thấy phiên phỏng vấn này"
+        description="Phiên phỏng vấn có thể đã bị xóa cùng Workspace/CV hoặc đường dẫn không tồn tại."
+        detail={error}
+        primaryAction={{ label: 'Về danh sách Workspaces', to: '/workspaces' }}
+        onRetry={reload}
+      />
     );
   }
 

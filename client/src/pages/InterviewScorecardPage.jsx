@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import { getInterviewScorecardApi } from '../api/interview.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { NotFoundState } from '../components/NotFoundState.jsx';
 import { ScorecardSkeleton } from '../components/PageSkeleton.jsx';
 
 const AXIS_LABELS = {
@@ -217,17 +218,14 @@ export function InterviewScorecardPage() {
 
   if (error || !report) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-        <div className="rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-6 text-sm text-[#DC2626]">
-          <p className="font-semibold">{error || 'Không tìm thấy Scorecard.'}</p>
-          <Link
-            to="/workspaces"
-            className="mt-4 inline-block rounded-[2px] bg-[#09090B] px-4 py-2 text-xs font-semibold text-white"
-          >
-            Quay lại danh sách vị trí
-          </Link>
-        </div>
-      </main>
+      <NotFoundState
+        code="404"
+        badge="SCORECARD 404 · KHÔNG TÌM THẤY"
+        title="Bit không tìm thấy bảng điểm Scorecard này"
+        description="Phiên phỏng vấn có thể chưa hoàn tất chấm điểm, đã bị xóa hoặc đường dẫn không hợp lệ."
+        detail={error}
+        primaryAction={{ label: 'Về danh sách Workspaces', to: '/workspaces' }}
+      />
     );
   }
 
