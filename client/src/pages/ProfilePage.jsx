@@ -18,6 +18,7 @@ import {
   purgePrivacyDataApi,
 } from '../api/user.api.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { PasswordInput } from '../components/PasswordInput.jsx';
 
 export function ProfilePage() {
   const { user, quota, logout, refreshProfile } = useAuth();
@@ -316,39 +317,39 @@ export function ProfilePage() {
             <label htmlFor="cur-pwd" className="block text-xs font-medium text-[#52525B]">
               Mật khẩu hiện tại
             </label>
-            <input
+            <PasswordInput
               id="cur-pwd"
-              type="password"
               required
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="mt-1 w-full rounded-[2px] border border-[#D4D4D8] px-3 py-2 text-sm focus:border-[#059669] focus:outline-none"
+              wrapperClassName="mt-1"
             />
           </div>
           <div>
             <label htmlFor="new-pwd" className="block text-xs font-medium text-[#52525B]">
               Mật khẩu mới (≥ 8 ký tự)
             </label>
-            <input
+            <PasswordInput
               id="new-pwd"
-              type="password"
               required
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 w-full rounded-[2px] border border-[#D4D4D8] px-3 py-2 text-sm focus:border-[#059669] focus:outline-none"
+              wrapperClassName="mt-1"
             />
           </div>
           <div>
             <label htmlFor="confirm-pwd" className="block text-xs font-medium text-[#52525B]">
               Xác nhận mật khẩu mới
             </label>
-            <input
+            <PasswordInput
               id="confirm-pwd"
-              type="password"
               required
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 w-full rounded-[2px] border border-[#D4D4D8] px-3 py-2 text-sm focus:border-[#059669] focus:outline-none"
+              wrapperClassName="mt-1"
             />
           </div>
 
@@ -430,14 +431,15 @@ export function ProfilePage() {
                 <label htmlFor="purge-pwd" className="block text-xs font-medium text-[#52525B]">
                   Mật khẩu xác nhận xóa dữ liệu riêng tư
                 </label>
-                <input
+                <PasswordInput
                   id="purge-pwd"
-                  type="password"
                   required
+                  autoComplete="current-password"
                   value={purgePassword}
                   onChange={(e) => setPurgePassword(e.target.value)}
                   placeholder="Nhập mật khẩu hiện tại..."
-                  className="mt-1 w-full rounded-[2px] border border-[#D4D4D8] px-3 py-2 text-sm focus:border-[#09090B] focus:outline-none"
+                  wrapperClassName="mt-1"
+                  className="border-[#D4D4D8] focus:border-[#09090B]"
                 />
               </div>
               <button
@@ -470,14 +472,15 @@ export function ProfilePage() {
                 <label htmlFor="del-pwd" className="block text-xs font-medium text-[#7F1D1D]">
                   Nhập mật khẩu để xác nhận
                 </label>
-                <input
+                <PasswordInput
                   id="del-pwd"
-                  type="password"
                   required
+                  autoComplete="current-password"
                   value={deletePassword}
                   onChange={(e) => setDeletePassword(e.target.value)}
                   placeholder="Mật khẩu hiện tại..."
-                  className="mt-1 w-full rounded-[2px] border border-[#FCA5A5] bg-white px-3 py-2 text-sm focus:border-[#DC2626] focus:outline-none"
+                  wrapperClassName="mt-1"
+                  className="border-[#FCA5A5] focus:border-[#DC2626]"
                 />
               </div>
               <button

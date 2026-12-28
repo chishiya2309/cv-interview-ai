@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { loginSchema } from '@cv-ai/shared/schemas/auth.schema.js';
 import { useAuth } from '../context/useAuth.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { PasswordInput } from '../components/PasswordInput.jsx';
 
 export function LoginPage() {
   const { login, lockNotice, clearLockNotice } = useAuth();
@@ -93,14 +94,12 @@ export function LoginPage() {
             >
               Mật khẩu
             </label>
-            <input
+            <PasswordInput
               id="login-password"
-              type="password"
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Nhập mật khẩu"
-              className="w-full rounded-[2px] border border-[#D4D4D8] bg-white px-3 py-2 text-sm text-[#09090B] focus:border-[#059669] focus:outline-none"
             />
             {fieldErrors.password && (
               <p className="text-xs text-[#DC2626]">{fieldErrors.password}</p>
