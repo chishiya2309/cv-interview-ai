@@ -15,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import { useWorkspaces } from '../hooks/useWorkspaces.js';
 import { useAuth } from '../context/useAuth.js';
+import { useToast } from '../context/useToast.js';
 import { WorkspaceModal } from '../components/WorkspaceModal.jsx';
 import { extractApiError } from '../api/axiosClient.js';
 
@@ -43,6 +44,7 @@ function getScoreStyle(score) {
 
 export function WorkspacesPage() {
   const { activeInterview } = useAuth();
+  const { toast } = useToast();
   const {
     workspaces,
     maxAllowed,
@@ -58,7 +60,6 @@ export function WorkspacesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingWorkspace, setEditingWorkspace] = useState(null);
-  const [actionMessage, setActionMessage] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
 
   useEffect(() => {
@@ -89,10 +90,10 @@ export function WorkspacesPage() {
   const handleSave = async (payload) => {
     if (editingWorkspace) {
       await updateWorkspace(editingWorkspace.id, payload);
-      setActionMessage({ type: 'success', text: 'Đã cập nhật thông tin vị trí ứng tuyển.' });
+      toast.success('Đã cập nhật thông tin vị trí ứng tuyển.');
     } else {
       await createWorkspace(payload);
-      setActionMessage({ type: 'success', text: 'Đã thêm vị trí ứng tuyển mới.' });
+      toast.success('Đã thêm vị trí ứng tuyển mới.');
     }
   };
 
@@ -100,12 +101,11 @@ export function WorkspacesPage() {
     setOpenMenuId(null);
     try {
       await cloneWorkspace(workspace.id);
-      setActionMessage({
-        type: 'success',
-        text: `Đã nhân bản "${workspace.title}" — bạn có thể chỉnh sửa JD ở bản sao mới.`,
-      });
+      toast.success(
+        `Đã nhân bản "${workspace.title}" — bạn có thể chỉnh sửa JD ở bản sao mới.`
+      );
     } catch (err) {
-      setActionMessage({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     }
   };
 
@@ -118,7 +118,7 @@ export function WorkspacesPage() {
 
     try {
       await deleteWorkspace(workspace.id, false);
-      setActionMessage({ type: 'success', text: 'Đã xóa vĩnh viễn vị trí ứng tuyển.' });
+      toast.success('Đã xóa vĩnh viễn vị trí ứng tuyển.');
     } catch (err) {
       const apiErr = extractApiError(err);
       if (apiErr.code === 'ACTIVE_INTERVIEW_EXISTS') {
@@ -127,14 +127,11 @@ export function WorkspacesPage() {
         );
         if (forceConfirm) {
           await deleteWorkspace(workspace.id, true);
-          setActionMessage({
-            type: 'success',
-            text: 'Đã xóa vị trí ứng tuyển và hủy phiên phỏng vấn đang dở.',
-          });
+          toast.success('Đã xóa vị trí ứng tuyển và hủy phiên phỏng vấn đang dở.');
         }
         return;
       }
-      setActionMessage({ type: 'error', text: apiErr.message });
+      toast.error(apiErr.message);
     }
   };
 
@@ -182,25 +179,6 @@ export function WorkspacesPage() {
             <span>Tiếp tục phỏng vấn</span>
             <ArrowRight size={14} weight="bold" />
           </Link>
-        </div>
-      )}
-
-      {actionMessage && (
-        <div
-          className={`mt-5 flex items-center justify-between rounded-[2px] border px-4 py-3 text-sm ${
-            actionMessage.type === 'error'
-              ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
-              : 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
-          }`}
-        >
-          <span>{actionMessage.text}</span>
-          <button
-            type="button"
-            onClick={() => setActionMessage(null)}
-            className="font-mono text-xs underline"
-          >
-            Đóng
-          </button>
         </div>
       )}
 

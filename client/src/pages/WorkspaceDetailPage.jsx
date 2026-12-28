@@ -18,6 +18,7 @@ import {
   startInterviewApi,
 } from '../api/interview.api.js';
 import { useAuth } from '../context/useAuth.js';
+import { useToast } from '../context/useToast.js';
 import { extractApiError } from '../api/axiosClient.js';
 
 export function WorkspaceDetailPage() {
@@ -26,10 +27,10 @@ export function WorkspaceDetailPage() {
   const { workspace, isLoading, error, reload, deleteCv } =
     useWorkspaceDetail(workspaceId);
   const { refreshProfile } = useAuth();
+  const { toast } = useToast();
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState(null);
-  const [actionError, setActionError] = useState(null);
   const [interviews, setInterviews] = useState([]);
   const [startingInterview, setStartingInterview] = useState(false);
 
@@ -47,7 +48,6 @@ export function WorkspaceDetailPage() {
   }, [workspaceId]);
 
   const handleStartInterview = async (cvId) => {
-    setActionError(null);
     setStartingInterview(true);
     try {
       const res = await startInterviewApi(cvId);
@@ -59,7 +59,7 @@ export function WorkspaceDetailPage() {
         navigate(`/interviews/${apiErr.details.activeSessionId}`);
         return;
       }
-      setActionError(apiErr.message);
+      toast.error(apiErr.message);
     } finally {
       setStartingInterview(false);
     }
@@ -86,18 +86,19 @@ export function WorkspaceDetailPage() {
   const handleDeleteCv = async (cv) => {
     const label = cv.versionNumber ? `v${cv.versionNumber}` : 'bản nháp DRAFT';
     if (!window.confirm(`Xóa vĩnh viễn CV ${label}?`)) return;
-    setActionError(null);
     try {
       await deleteCv(cv.id, false);
+      toast.success(`Đã xóa vĩnh viễn CV ${label}.`);
     } catch (err) {
       const apiErr = extractApiError(err);
       if (apiErr.code === 'ACTIVE_INTERVIEW_EXISTS') {
         if (window.confirm(`${apiErr.message} Tiếp tục xóa?`)) {
           await deleteCv(cv.id, true);
+          toast.success(`Đã xóa CV ${label} và hủy phiên phỏng vấn đang dở.`);
         }
         return;
       }
-      setActionError(apiErr.message);
+      toast.error(apiErr.message);
     }
   };
 
@@ -176,12 +177,6 @@ export function WorkspaceDetailPage() {
           </button>
         </div>
       </div>
-
-      {actionError && (
-        <div className="mt-4 rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] p-3 text-sm text-[#DC2626]">
-          {actionError}
-        </div>
-      )}
 
       {duplicatePrompt && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-[2px] border border-[#D97706] bg-[#FFFBEB] p-4 text-sm text-[#92400E]">

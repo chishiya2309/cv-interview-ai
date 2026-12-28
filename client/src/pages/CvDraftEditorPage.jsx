@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  CheckCircle,
   Code,
   FloppyDisk,
   ListBullets,
@@ -14,6 +13,7 @@ import {
 import { parsedCvDataSchema } from '@cv-ai/shared/schemas/cv.schema.js';
 import { useCvDraft } from '../hooks/useCvDraft.js';
 import { useAuth } from '../context/useAuth.js';
+import { useToast } from '../context/useToast.js';
 import { extractApiError } from '../api/axiosClient.js';
 import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
 
@@ -21,6 +21,7 @@ export function CvDraftEditorPage() {
   const { cvId } = useParams();
   const navigate = useNavigate();
   const { quota, refreshProfile } = useAuth();
+  const { toast } = useToast();
   const {
     cv,
     workspace,
@@ -35,7 +36,6 @@ export function CvDraftEditorPage() {
   } = useCvDraft(cvId);
 
   const [newSkill, setNewSkill] = useState('');
-  const [statusMsg, setStatusMsg] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [editorMode, setEditorMode] = useState('form'); // 'form' | 'json'
@@ -115,7 +115,7 @@ export function CvDraftEditorPage() {
     }
     updateLocalData(() => validated.data);
     setRawJsonText(JSON.stringify(validated.data, null, 2));
-    setStatusMsg({ type: 'success', text: 'Đã áp dụng JSON hợp lệ vào bản nháp.' });
+    toast.success('Đã áp dụng JSON hợp lệ vào bản nháp.');
     if (switchBackToForm) {
       setEditorMode('form');
     }
@@ -124,13 +124,12 @@ export function CvDraftEditorPage() {
 
   const handleSaveDraft = async () => {
     if (editorMode === 'json' && !handleApplyRawJson(false)) return;
-    setStatusMsg(null);
     setIsSaving(true);
     try {
       await saveDraftToServer();
-      setStatusMsg({ type: 'success', text: 'Đã lưu bản nháp lên máy chủ (không tốn Quota).' });
+      toast.success('Đã lưu bản nháp lên máy chủ (không tốn Quota).');
     } catch (err) {
-      setStatusMsg({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     } finally {
       setIsSaving(false);
     }
@@ -138,14 +137,14 @@ export function CvDraftEditorPage() {
 
   const handleConfirmAnalyze = async () => {
     if (editorMode === 'json' && !handleApplyRawJson(false)) return;
-    setStatusMsg(null);
     setIsAnalyzing(true);
     try {
       await confirmAndAnalyze();
       await refreshProfile();
+      toast.success('Đã hoàn tất phân tích CV–JD.');
       navigate(`/cvs/${cv.id}/report`, { replace: true });
     } catch (err) {
-      setStatusMsg({ type: 'error', text: extractApiError(err).message });
+      toast.error(extractApiError(err).message);
     } finally {
       setIsAnalyzing(false);
     }
@@ -230,19 +229,6 @@ export function CvDraftEditorPage() {
               })}
             </ul>
           </div>
-        </div>
-      )}
-
-      {statusMsg && (
-        <div
-          className={`mt-4 flex items-center gap-2 rounded-[2px] border px-4 py-3 text-sm ${
-            statusMsg.type === 'error'
-              ? 'border-[#DC2626] bg-[#FEF2F2] text-[#DC2626]'
-              : 'border-[#059669] bg-[#ECFDF5] text-[#047857]'
-          }`}
-        >
-          {statusMsg.type === 'success' ? <CheckCircle size={16} /> : <WarningCircle size={16} />}
-          <span>{statusMsg.text}</span>
         </div>
       )}
 
