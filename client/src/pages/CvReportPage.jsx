@@ -18,9 +18,15 @@ import { CvUploadModal } from '../components/CvUploadModal.jsx';
 const CRITERIA_LABELS = {
   C1: 'Độ khớp công nghệ cốt lõi (Core Stack & JD Alignment)',
   C2: 'Chiều sâu dự án & Kinh nghiệm thực tiễn',
-  C3: 'Tính định lượng & Tác động kết quả (XYZ / STAR)',
+  C3: 'Tính định lượng & Tác động kết quả (Hành động – Phạm vi – Kết quả)',
   C4: 'Nền tảng học thuật & Tín hiệu tự học',
-  C5: 'Cấu trúc trình bày & Khả năng đọc ATS',
+  C5: 'Cấu trúc trình bày & Khả năng đọc ATS (Quét 6 giây)',
+};
+
+const RECOMMENDED_SECTION_ORDER = {
+  Intern: 'Tiêu đề → Học vấn (GPA/Môn lõi) → Dự án nổi bật → Kỹ năng → Hoạt động/CLB',
+  Fresher: 'Tiêu đề → Kỹ năng cốt lõi → Dự án thực tế → Kinh nghiệm/Thực tập → Học vấn',
+  Junior: 'Tiêu đề → Tóm tắt chuyên môn → Kinh nghiệm làm việc → Kỹ năng → Dự án → Học vấn',
 };
 
 export function CvReportPage() {
@@ -158,6 +164,79 @@ export function CvReportPage() {
         </div>
       </header>
 
+      {/* 6-Second Recruiter Scan & Top Highlights Panel */}
+      <section className="mt-6 rounded-[2px] border border-[#E4E4E7] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-mono text-[11px] font-bold tracking-wider text-[#059669] uppercase">
+              QUY TẮC QUÉT 6 GIÂY (F-PATTERN) · CẤP ĐỘ {report.targetLevel.toUpperCase()}
+            </p>
+            <h2 className="mt-0.5 text-base font-bold text-[#09090B]">
+              Góc nhìn nhà tuyển dụng &amp; Điểm sáng cần đẩy lên 1/3 đầu trang
+            </h2>
+          </div>
+          {cv.extractionMeta?.pageCount > 0 && (
+            <span
+              className={`rounded-[2px] border px-2.5 py-1 font-mono text-xs font-semibold ${
+                cv.extractionMeta.pageCount > 1 && report.targetLevel !== 'Junior'
+                  ? 'border-[#D97706] bg-[#FFFBEB] text-[#92400E]'
+                  : 'border-[#059669]/30 bg-[#ECFDF5] text-[#047857]'
+              }`}
+            >
+              Độ dài CV: {cv.extractionMeta.pageCount} trang
+              {cv.extractionMeta.pageCount > 1 && report.targetLevel !== 'Junior'
+                ? ' (Nên rút gọn còn 1 trang)'
+                : ' (Đạt chuẩn quét nhanh)'}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {Array.isArray(cvAnalysis.topHighlights) && cvAnalysis.topHighlights.length > 0 && (
+            <div className="rounded-[2px] border border-[#059669]/25 bg-[#ECFDF5]/35 p-3.5 lg:col-span-7">
+              <p className="font-mono text-[11px] font-bold text-[#047857] uppercase">
+                Top điểm sáng khớp JD nhất (ưu tiên đặt đầu CV)
+              </p>
+              <ul className="mt-2 space-y-1.5 text-sm text-[#09090B]">
+                {cvAnalysis.topHighlights.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <CheckCircle size={15} weight="fill" className="mt-0.5 shrink-0 text-[#059669]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div
+            className={`space-y-2.5 rounded-[2px] bg-[#FAFAFA] p-3.5 ${
+              Array.isArray(cvAnalysis.topHighlights) && cvAnalysis.topHighlights.length > 0
+                ? 'lg:col-span-5'
+                : 'lg:col-span-12'
+            }`}
+          >
+            {cvAnalysis.sixSecondScanTip && (
+              <div>
+                <p className="font-mono text-[11px] font-bold text-[#09090B] uppercase">
+                  Lời khuyên tối ưu 6 giây đầu
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                  {cvAnalysis.sixSecondScanTip}
+                </p>
+              </div>
+            )}
+            <div className={cvAnalysis.sixSecondScanTip ? 'border-t border-[#E4E4E7] pt-2.5' : ''}>
+              <p className="font-mono text-[11px] font-bold text-[#09090B] uppercase">
+                Thứ tự mục CV đề xuất cho {report.targetLevel}
+              </p>
+              <p className="mt-1 font-mono text-xs text-[#52525B]">
+                {RECOMMENDED_SECTION_ORDER[report.targetLevel] || RECOMMENDED_SECTION_ORDER.Intern}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: 5 BARS Criteria */}
         <section className="space-y-4 lg:col-span-7">
@@ -286,10 +365,10 @@ export function CvReportPage() {
       {cvAnalysis.rewriteSuggestions.length > 0 && (
         <section className="mt-8 border-t border-[#E4E4E7] pt-6">
           <h2 className="text-lg font-bold text-[#09090B]">
-            Gợi ý viết lại gạch đầu dòng theo chuẩn XYZ / STAR (Chống ảo giác số liệu)
+            Gợi ý viết lại theo công thức Hành động – Phạm vi – Kết quả (Action–Scope–Result / XYZ)
           </h2>
           <p className="mt-1 text-xs text-[#52525B]">
-            Các ô màu vàng như <code className="font-mono">[X%]</code> là biến giữ chỗ — hãy thay bằng con số đo thực tế từ dự án của bạn.
+            Các ô màu vàng như <code className="font-mono">[X%]</code> là biến giữ chỗ chống ảo giác — hãy thay bằng con số thật từ dự án mà bạn tự tin bảo vệ trong vòng phỏng vấn.
           </p>
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             {cvAnalysis.rewriteSuggestions.map((s, idx) => (

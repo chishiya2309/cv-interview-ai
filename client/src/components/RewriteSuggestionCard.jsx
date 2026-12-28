@@ -99,7 +99,7 @@ export function RewriteSuggestionCard({ suggestion, index }) {
       <div className="mt-3 space-y-2.5">
         <div className="rounded-[2px] bg-[#FAFAFA] p-3">
           <p className="font-mono text-[11px] font-semibold text-[#52525B] uppercase">
-            Bản gốc trên CV
+            Trước (Câu gốc trên CV)
           </p>
           <p className="mt-1 text-sm text-[#52525B] line-through">
             {suggestion.originalBullet}
@@ -108,7 +108,7 @@ export function RewriteSuggestionCard({ suggestion, index }) {
 
         <div className="rounded-[2px] border border-[#059669]/30 bg-[#ECFDF5]/40 p-3">
           <p className="font-mono text-[11px] font-semibold text-[#047857] uppercase">
-            Gợi ý chuẩn XYZ / STAR
+            Sau (Hành động + Phạm vi + Kết quả / XYZ)
           </p>
           <p className="mt-1 text-sm leading-relaxed font-medium text-[#09090B]">
             {renderInteractiveBullet(suggestion.suggestedBullet, valuesMap)}
@@ -120,6 +120,9 @@ export function RewriteSuggestionCard({ suggestion, index }) {
         <div className="mt-3 rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] p-3">
           <p className="font-mono text-[11px] font-semibold text-[#52525B]">
             ĐIỀN NHANH SỐ LIỆU THẬT THAY BIẾN GIỮ CHỖ (TÙY CHỌN):
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#52525B]">
+            Gợi ý định lượng: quy mô bao nhiêu người/API, mất bao lâu, cải thiện bao nhiêu % — chỉ điền số liệu thật bạn tự tin giải thích khi phỏng vấn.
           </p>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {placeholders.map((token) => (

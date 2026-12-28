@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  CaretDown,
+  CaretUp,
   CheckCircle,
   Circle,
   FastForward,
   Lightbulb,
+  ListBullets,
   Microphone,
   MicrophoneSlash,
   PaperPlaneTilt,
@@ -22,6 +25,7 @@ import {
 } from '../hooks/useInterviewSession.js';
 import { useSpeechToText } from '../hooks/useSpeechToText.js';
 import { useTextToSpeech } from '../hooks/useTextToSpeech.js';
+import { analyzeSpeechDelivery } from '../utils/speechMetrics.js';
 import {
   AiProcessingOverlay,
   BitThinkingBubble,
@@ -105,6 +109,8 @@ export function InterviewRoomPage() {
   );
   const [speechLang, setSpeechLang] = useState('vi-VN');
   const [usedVoice, setUsedVoice] = useState(false);
+  const [recordedVoiceSeconds, setRecordedVoiceSeconds] = useState(0);
+  const [starGuideOpen, setStarGuideOpen] = useState(true);
   const [endModalOpen, setEndModalOpen] = useState(false);
   const [abandonedMessage, setAbandonedMessage] = useState(null);
   const [streamedTurnIndex, setStreamedTurnIndex] = useState(null);
@@ -176,8 +182,23 @@ export function InterviewRoomPage() {
   const handleToggleMic = () => {
     if (!isListening) {
       tts.stop(); // Never talk over the candidate while recording
+    } else {
+      setRecordedVoiceSeconds((prev) => prev + elapsedSeconds);
     }
     toggleListening();
+  };
+
+  const handleInsertStarTemplate = () => {
+    const template = [
+      'S (Tình huống): ',
+      'T (Nhiệm vụ của tôi): ',
+      'A (Hành động cụ thể tôi đã làm): ',
+      'R (Kết quả đo lường được): ',
+    ].join('\n');
+    const nextVal = answerText.trim()
+      ? `${answerText.trim()}\n\n${template}`
+      : template;
+    handleAnswerChange(nextVal);
   };
 
   const handleSendAnswer = async () => {
@@ -195,6 +216,7 @@ export function InterviewRoomPage() {
     if (result) {
       setAnswerText('');
       setUsedVoice(false);
+      setRecordedVoiceSeconds(0);
       if (result.nextTurn) {
         setStreamedTurnIndex(result.nextTurn.turnIndex);
         if (tts.isEnabled && result.nextTurn.questionText) {
@@ -223,6 +245,7 @@ export function InterviewRoomPage() {
     if (result) {
       setAnswerText('');
       setUsedVoice(false);
+      setRecordedVoiceSeconds(0);
       if (result.nextTurn) {
         setStreamedTurnIndex(result.nextTurn.turnIndex);
         if (tts.isEnabled && result.nextTurn.questionText) {
@@ -294,6 +317,11 @@ export function InterviewRoomPage() {
   const canRequestHint = Boolean(session.topicControls?.canRequestHint);
   const remainingFollowUps = session.topicControls?.remainingFollowUps ?? 0;
   const answeredTopicsCount = session.answeredTopicsCount || 0;
+  const totalVoiceSeconds = recordedVoiceSeconds + (isListening ? elapsedSeconds : 0);
+  const speechMetrics =
+    usedVoice || isListening
+      ? analyzeSpeechDelivery(answerText, totalVoiceSeconds)
+      : null;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -473,6 +501,60 @@ export function InterviewRoomPage() {
                 );
               })}
             </ol>
+          </div>
+
+          {/* Collapsible STAR Quick Guide */}
+          <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4 text-xs">
+            <button
+              type="button"
+              onClick={() => setStarGuideOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between text-left"
+            >
+              <span className="font-mono text-[11px] font-semibold tracking-wider text-[#09090B]">
+                KHUNG GỢI NHỚ STAR (TRÁNH LAN MAN)
+              </span>
+              {starGuideOpen ? (
+                <CaretUp size={14} className="text-[#52525B]" />
+              ) : (
+                <CaretDown size={14} className="text-[#52525B]" />
+              )}
+            </button>
+
+            {starGuideOpen && (
+              <div className="mt-3 space-y-2 text-[#52525B]">
+                {[
+                  {
+                    code: 'S',
+                    title: 'Tình huống',
+                    desc: 'Bối cảnh dự án/sự cố ngắn gọn (1–2 câu).',
+                  },
+                  {
+                    code: 'T',
+                    title: 'Nhiệm vụ',
+                    desc: 'Mục tiêu & trách nhiệm trực tiếp của bạn.',
+                  },
+                  {
+                    code: 'A',
+                    title: 'Hành động',
+                    desc: 'Bạn đã làm gì (dùng động từ mạnh: thiết kế, tối ưu, phối hợp, giải quyết).',
+                  },
+                  {
+                    code: 'R',
+                    title: 'Kết quả',
+                    desc: 'Định lượng bằng số liệu, % cải thiện hoặc quy mô thực tế.',
+                  },
+                ].map((item) => (
+                  <div key={item.code} className="flex items-start gap-2">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] bg-[#ECFDF5] font-mono text-[11px] font-bold text-[#059669]">
+                      {item.code}
+                    </span>
+                    <p className="leading-relaxed">
+                      <strong className="text-[#09090B]">{item.title}:</strong> {item.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4 text-xs text-[#52525B]">
@@ -660,6 +742,49 @@ export function InterviewRoomPage() {
                 </div>
               )}
 
+              {/* Client-side Voice Delivery Metrics (WPM & Filler Words) */}
+              {speechMetrics && (
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-semibold text-[#09090B]">
+                      NHỊP ĐỘ NÓI:
+                    </span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        speechMetrics.paceStatus === 'optimal'
+                          ? 'text-[#047857]'
+                          : speechMetrics.paceStatus === 'collecting'
+                            ? 'text-[#52525B]'
+                            : 'text-[#B45309]'
+                      }`}
+                    >
+                      {speechMetrics.wpm !== null
+                        ? `${speechMetrics.wpm} từ/phút`
+                        : `${speechMetrics.wordCount} từ`}
+                    </span>
+                    <span className="text-[#52525B]">· {speechMetrics.paceLabel}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono font-semibold text-[#09090B]">TỪ ĐỆM:</span>
+                    {speechMetrics.fillerCount === 0 ? (
+                      <span className="font-mono font-semibold text-[#047857]">
+                        0 (tự nhiên)
+                      </span>
+                    ) : (
+                      <span className="font-mono font-semibold text-[#B45309]">
+                        {speechMetrics.fillerCount} (
+                        {speechMetrics.fillerBreakdown
+                          .slice(0, 3)
+                          .map((f) => `"${f.word}" ×${f.count}`)
+                          .join(', ')}
+                        )
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <textarea
                 rows={4}
                 value={answerText}
@@ -712,6 +837,17 @@ export function InterviewRoomPage() {
                       )}
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={handleInsertStarTemplate}
+                    disabled={isSubmitting || isScoring}
+                    title="Chèn nhanh khung S - T - A - R vào ô câu trả lời"
+                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#E4E4E7] bg-white px-3 py-2 text-xs font-semibold text-[#09090B] hover:border-[#059669] hover:text-[#047857] disabled:opacity-45"
+                  >
+                    <ListBullets size={15} />
+                    <span>Chèn khung STAR</span>
+                  </button>
 
                   <button
                     type="button"
