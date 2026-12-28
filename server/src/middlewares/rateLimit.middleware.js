@@ -30,11 +30,12 @@ export function resolveAccountRateLimitKey(req) {
   return `ip:${req.ip || 'unknown'}`;
 }
 
-// Brute-force protection: max 5 failed login attempts per 15 min per (IP, email) (FR-G02)
-export function createLoginRateLimiter() {
+// Brute-force protection: max 5 failed login attempts per 30s per (IP, email) (FR-G02)
+export function createLoginRateLimiter({ windowMs = 30 * 1000, max = 5 } = {}) {
+  const defaultRetrySeconds = Math.max(1, Math.ceil(windowMs / 1000));
   return rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 5,
+    windowMs,
+    max,
     skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
@@ -45,14 +46,20 @@ export function createLoginRateLimiter() {
           : 'unknown';
       return `${req.ip || 'unknown'}:${email}`;
     },
-    handler: (_req, res) => {
-      const retryAfterSeconds = 15 * 60;
+    handler: (req, res) => {
+      const resetMs = req.rateLimit?.resetTime
+        ? req.rateLimit.resetTime.getTime() - Date.now()
+        : windowMs;
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.min(defaultRetrySeconds, Math.ceil(resetMs / 1000))
+      );
       res.setHeader('Retry-After', String(retryAfterSeconds));
       return sendError(
         res,
         429,
         'LOGIN_RATE_LIMITED',
-        'Bạn đã nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.',
+        `Bạn đã nhập sai mật khẩu quá ${max} lần. Vui lòng thử lại sau ${retryAfterSeconds} giây.`,
         { retryAfterSeconds }
       );
     },
