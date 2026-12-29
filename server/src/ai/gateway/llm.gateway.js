@@ -57,18 +57,35 @@ export function classifyTelemetryErrorCode(err) {
   return 'AI_PROVIDER_ERROR';
 }
 
-function resolveActiveProvider() {
-  if (env.NODE_ENV === 'test' || env.LLM_PROVIDER === 'mock') {
-    return { provider: 'mock', model: 'mock-deterministic-v1' };
+export function resolveProviderChain(config = env) {
+  if (config.NODE_ENV === 'test' || config.LLM_PROVIDER === 'mock') {
+    return [{ provider: 'mock', model: 'mock-deterministic-v1' }];
   }
-  if (env.LLM_PROVIDER === 'openai_compatible' && env.OPENAI_COMPAT_API_KEY) {
-    return { provider: 'openai_compatible', model: env.OPENAI_COMPAT_MODEL };
+
+  const chain = [];
+  const hasOpenAi = Boolean(config.OPENAI_COMPAT_API_KEY);
+  const hasGemini = Boolean(config.GEMINI_API_KEY);
+
+  if (config.LLM_PROVIDER === 'openai_compatible') {
+    if (hasOpenAi) {
+      chain.push({ provider: 'openai_compatible', model: config.OPENAI_COMPAT_MODEL });
+    }
+    if (hasGemini) {
+      chain.push({ provider: 'gemini', model: config.GEMINI_MODEL });
+    }
+  } else if (config.LLM_PROVIDER === 'gemini') {
+    if (hasGemini) {
+      chain.push({ provider: 'gemini', model: config.GEMINI_MODEL });
+    }
+    if (hasOpenAi) {
+      chain.push({ provider: 'openai_compatible', model: config.OPENAI_COMPAT_MODEL });
+    }
   }
-  if (env.LLM_PROVIDER === 'gemini' && env.GEMINI_API_KEY) {
-    return { provider: 'gemini', model: env.GEMINI_MODEL };
+
+  if (chain.length === 0) {
+    return [{ provider: 'mock', model: 'mock-deterministic-v1' }];
   }
-  // Safe fallback if no API key configured yet
-  return { provider: 'mock', model: 'mock-deterministic-v1' };
+  return chain;
 }
 
 function stripJsonCodeFences(raw = '') {
@@ -80,21 +97,25 @@ function stripJsonCodeFences(raw = '') {
   return trimmed;
 }
 
-async function invokeProviderWithTimeout(params, timeoutMs) {
+async function invokeProviderWithTimeout(params, timeoutMs, target) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const active = resolveActiveProvider();
   try {
-    if (active.provider === 'mock') {
+    if (target.provider === 'mock') {
       return await callMockStructured(params);
     }
-    if (active.provider === 'openai_compatible') {
+    if (target.provider === 'openai_compatible') {
       return await callOpenAiCompatibleStructured({
         ...params,
+        model: target.model,
         signal: controller.signal,
       });
     }
-    return await callGeminiStructured({ ...params, signal: controller.signal });
+    return await callGeminiStructured({
+      ...params,
+      model: target.model,
+      signal: controller.signal,
+    });
   } catch (err) {
     if (err?.name === 'AbortError') {
       throw new AppError(
@@ -111,8 +132,8 @@ async function invokeProviderWithTimeout(params, timeoutMs) {
 
 /**
  * Provider-agnostic Structured Output Gateway with:
- * - Timeout protection (AbortController)
- * - Exponential Backoff retry (1s -> 3s) for 429/5xx
+ * - Timeout protection (AbortController) + 1x timeout retry / secondary provider failover
+ * - Exponential Backoff retry (1s -> 2s -> 4s) for 429/5xx
  * - Strict Zod validation + 1-shot Schema Repair Loop (NFR-04)
  * - Async Zero-PII Telemetry logging (NFR-03)
  */
@@ -129,6 +150,7 @@ export async function generateStructuredOutput({
   injectionSuspected = false,
   sleepFn = null,
   providerFn = null,
+  providerChain = null,
 }) {
   // Hard architectural invariant (Verification Gate 3): 100% of LLM calls MUST pass through Zod
   if (!zodSchema || typeof zodSchema.safeParse !== 'function') {
@@ -143,45 +165,82 @@ export async function generateStructuredOutput({
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;
   let retryCount = 0;
-  const active = resolveActiveProvider();
-  let lastProvider = active.provider;
-  let lastModel = active.model;
+  const resolvedChain =
+    Array.isArray(providerChain) && providerChain.length > 0
+      ? providerChain
+      : resolveProviderChain();
+  let lastProvider = resolvedChain[0].provider;
+  let lastModel = resolvedChain[0].model;
+
+  const waitDelay = async (delayMs) => {
+    if (sleepFn) {
+      await sleepFn(delayMs);
+    } else {
+      await sleep(env.NODE_ENV === 'test' ? 10 : delayMs);
+    }
+  };
 
   const callWithRetry = async (promptText) => {
     let lastErr = null;
-    for (let attempt = 0; attempt <= RETRY_BASE_DELAYS_MS.length; attempt += 1) {
-      try {
-        const invokeParams = {
-          taskType,
-          systemPrompt,
-          userPrompt: promptText,
-          jsonSchema,
-          inlinePdfBuffer,
-        };
-        const res = providerFn
-          ? await providerFn(invokeParams)
-          : await invokeProviderWithTimeout(invokeParams, timeoutMs);
-        lastProvider = res.provider;
-        lastModel = res.model;
-        totalPromptTokens += res.promptTokens || 0;
-        totalCompletionTokens += res.completionTokens || 0;
-        return res.rawText;
-      } catch (err) {
-        lastErr = err;
-        if (err instanceof AppError && err.code === 'AI_TIMEOUT') {
+    const hasFallbackProvider = resolvedChain.length > 1;
+
+    for (let providerIdx = 0; providerIdx < resolvedChain.length; providerIdx += 1) {
+      const target = resolvedChain[providerIdx];
+      const hasNextProvider = providerIdx < resolvedChain.length - 1;
+      let timeoutRetriesOnProvider = 0;
+
+      for (let attempt = 0; attempt <= RETRY_BASE_DELAYS_MS.length; attempt += 1) {
+        try {
+          const invokeParams = {
+            taskType,
+            systemPrompt,
+            userPrompt: promptText,
+            jsonSchema,
+            inlinePdfBuffer,
+          };
+          const res = providerFn
+            ? await providerFn(invokeParams, target)
+            : await invokeProviderWithTimeout(invokeParams, timeoutMs, target);
+          lastProvider = res.provider || target.provider;
+          lastModel = res.model || target.model;
+          totalPromptTokens += res.promptTokens || 0;
+          totalCompletionTokens += res.completionTokens || 0;
+          return res.rawText;
+        } catch (err) {
+          lastErr = err;
+          lastProvider = target.provider;
+          lastModel = target.model;
+
+          if (err instanceof AppError && err.code === 'AI_TIMEOUT') {
+            if (hasNextProvider) {
+              // Failover immediately to secondary provider when primary times out
+              retryCount += 1;
+              break;
+            }
+            if (!hasFallbackProvider && timeoutRetriesOnProvider < 1) {
+              // Single-provider setup: retry once after a short delay
+              timeoutRetriesOnProvider += 1;
+              retryCount += 1;
+              await waitDelay(RETRY_BASE_DELAYS_MS[0]);
+              continue;
+            }
+            throw err;
+          }
+
+          if (attempt < RETRY_BASE_DELAYS_MS.length && isRetryableProviderError(err)) {
+            retryCount += 1;
+            const delayMs = computeBackoffDelayMs(attempt, err?.retryAfterMs);
+            await waitDelay(delayMs);
+            continue;
+          }
+
+          if (hasNextProvider && isRetryableProviderError(err)) {
+            retryCount += 1;
+            break;
+          }
+
           throw err;
         }
-        if (attempt < RETRY_BASE_DELAYS_MS.length && isRetryableProviderError(err)) {
-          retryCount += 1;
-          const delayMs = computeBackoffDelayMs(attempt, err?.retryAfterMs);
-          if (sleepFn) {
-            await sleepFn(delayMs);
-          } else {
-            await sleep(env.NODE_ENV === 'test' ? 10 : delayMs);
-          }
-          continue;
-        }
-        throw err;
       }
     }
     throw lastErr;
