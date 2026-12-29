@@ -50,7 +50,7 @@ export async function orchestrateCvParse({
     jsonSchema: CV_PARSE_JSON_SCHEMA,
     zodSchema: cvParseLlmOutputSchema,
     inlinePdfBuffer: method === 'vision' ? visionPdfBuffer : null,
-    timeoutMs: 60_000,
+    timeoutMs: 45_000,
     pdfExtractionOutcome: method === 'vision' ? 'vision' : 'text',
     injectionSuspected: injection.suspected,
   });
@@ -106,7 +106,7 @@ export async function orchestrateCvGapAnalysis({
     userPrompt,
     jsonSchema: CV_ANALYZE_JSON_SCHEMA,
     zodSchema: cvAnalyzeLlmOutputSchema,
-    timeoutMs: 60_000,
+    timeoutMs: 45_000,
     injectionSuspected: injection.suspected,
   });
 

@@ -164,6 +164,17 @@ export function CvUploadModal({ isOpen, workspaceId, onClose, onParsed }) {
                   {error.details?.reason && (
                     <p className="text-xs text-[#991B1B]">Chi tiết: {error.details.reason}</p>
                   )}
+                  {['AI_TIMEOUT', 'AI_PROVIDER_ERROR', 'NETWORK_ERROR'].includes(error.code) && (
+                    <button
+                      type="button"
+                      disabled={isProcessing}
+                      onClick={() => handleSubmit()}
+                      className="inline-flex items-center gap-1 rounded-[2px] border border-[#DC2626] bg-white px-2.5 py-1 text-xs font-semibold text-[#DC2626] hover:bg-[#DC2626] hover:text-white disabled:opacity-50"
+                    >
+                      <ArrowClockwise size={13} />
+                      <span>Thử lại ngay</span>
+                    </button>
+                  )}
                   {tab === 'pdf' &&
                     ['INVALID_FILE_SIGNATURE', 'PDF_ENCRYPTED', 'PDF_CORRUPTED'].includes(
                       error.code

@@ -5,7 +5,7 @@ export async function parseCvPdfApi(workspaceId, file) {
   formData.append('file', file);
   const res = await axiosClient.post(`/workspaces/${workspaceId}/cvs/parse`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 90_000,
+    timeout: 120_000,
   });
   return res.data.data;
 }
@@ -14,7 +14,7 @@ export async function parseCvTextApi(workspaceId, pastedText) {
   const res = await axiosClient.post(
     `/workspaces/${workspaceId}/cvs/parse`,
     { pastedText },
-    { timeout: 90_000 }
+    { timeout: 120_000 }
   );
   return res.data.data;
 }
@@ -33,7 +33,7 @@ export async function analyzeCvApi(cvId, parsedData = undefined) {
   const res = await axiosClient.post(
     `/cvs/${cvId}/analyze`,
     parsedData ? { parsedData } : {},
-    { timeout: 90_000 }
+    { timeout: 120_000 }
   );
   return res.data.data;
 }

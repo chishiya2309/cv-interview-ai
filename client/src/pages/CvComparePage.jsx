@@ -315,53 +315,62 @@ export function CvComparePage() {
           </div>
 
           {/* Skills Diff Badges */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-[2px] border border-[#A7F3D0] bg-[#ECFDF5]/40 p-4">
-              <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857]">
-                <CheckCircle size={15} weight="fill" />
-                <span>
-                  Kỹ năng bắt buộc đã khắc phục ({comparison.skillsDiff.resolvedMissingRequired.length})
-                </span>
-              </p>
-              {comparison.skillsDiff.resolvedMissingRequired.length === 0 ? (
-                <p className="mt-2 text-xs text-[#52525B]">Chưa có kỹ năng thiếu nào được bổ sung mới.</p>
-              ) : (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {comparison.skillsDiff.resolvedMissingRequired.map((s) => (
-                    <span
-                      key={s}
-                      className="rounded-[2px] border border-[#059669]/40 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-[#047857]"
-                    >
-                      + {s}
+          {(() => {
+            const resolvedMissing = comparison.skillsDiff?.resolvedMissingRequired || [];
+            const newlyMatched =
+              comparison.skillsDiff?.newlyMatchedSkills ||
+              comparison.skillsDiff?.newlyMatched ||
+              [];
+            return (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-[2px] border border-[#A7F3D0] bg-[#ECFDF5]/40 p-4">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857]">
+                    <CheckCircle size={15} weight="fill" />
+                    <span>
+                      Kỹ năng bắt buộc đã khắc phục ({resolvedMissing.length})
                     </span>
-                  ))}
+                  </p>
+                  {resolvedMissing.length === 0 ? (
+                    <p className="mt-2 text-xs text-[#52525B]">Chưa có kỹ năng thiếu nào được bổ sung mới.</p>
+                  ) : (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {resolvedMissing.map((s) => (
+                        <span
+                          key={s}
+                          className="rounded-[2px] border border-[#059669]/40 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-[#047857]"
+                        >
+                          + {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4">
-              <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#09090B]">
-                <Sparkle size={15} weight="fill" className="text-[#059669]" />
-                <span>
-                  Kỹ năng mới khớp thêm ({comparison.skillsDiff.newlyMatched.length})
-                </span>
-              </p>
-              {comparison.skillsDiff.newlyMatched.length === 0 ? (
-                <p className="mt-2 text-xs text-[#52525B]">Không có kỹ năng khớp mới.</p>
-              ) : (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {comparison.skillsDiff.newlyMatched.map((s) => (
-                    <span
-                      key={s}
-                      className="rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-0.5 font-mono text-xs text-[#09090B]"
-                    >
-                      {s}
+                <div className="rounded-[2px] border border-[#E4E4E7] bg-white p-4">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#09090B]">
+                    <Sparkle size={15} weight="fill" className="text-[#059669]" />
+                    <span>
+                      Kỹ năng mới khớp thêm ({newlyMatched.length})
                     </span>
-                  ))}
+                  </p>
+                  {newlyMatched.length === 0 ? (
+                    <p className="mt-2 text-xs text-[#52525B]">Không có kỹ năng khớp mới.</p>
+                  ) : (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {newlyMatched.map((s) => (
+                        <span
+                          key={s}
+                          className="rounded-[2px] border border-[#E4E4E7] bg-[#FAFAFA] px-2 py-0.5 font-mono text-xs text-[#09090B]"
+                        >
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
+            );
+          })()}
         </div>
       )}
     </main>
