@@ -81,6 +81,101 @@ describe('Day 14 Resilience — Exponential Backoff & Per-Account Key Unit Tests
     expect(observedDelays[1]).toBeLessThanOrEqual(2250);
   });
 
+  it('retries once on AI_TIMEOUT when only a single provider is configured and succeeds on 2nd attempt', async () => {
+    const observedDelays = [];
+    let calls = 0;
+
+    const fakeProvider = async () => {
+      calls += 1;
+      if (calls === 1) {
+        throw new AppError(504, 'AI_TIMEOUT', 'Timeout');
+      }
+      return {
+        provider: 'openai_compatible',
+        model: 'claude-haiku-4-5',
+        rawText: JSON.stringify({ ok: true }),
+        promptTokens: 40,
+        completionTokens: 15,
+      };
+    };
+
+    const result = await generateStructuredOutput({
+      taskType: 'CV_ANALYZE',
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+      jsonSchema: { type: 'object' },
+      zodSchema: z.object({ ok: z.boolean() }),
+      providerChain: [{ provider: 'openai_compatible', model: 'claude-haiku-4-5' }],
+      providerFn: fakeProvider,
+      sleepFn: async (ms) => {
+        observedDelays.push(ms);
+      },
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(calls).toBe(2);
+    expect(observedDelays).toEqual([1000]);
+  });
+
+  it('throws 504 AI_TIMEOUT after exhausting single-provider timeout retry', async () => {
+    let calls = 0;
+
+    const fakeProvider = async () => {
+      calls += 1;
+      throw new AppError(504, 'AI_TIMEOUT', 'Timeout');
+    };
+
+    await expect(
+      generateStructuredOutput({
+        taskType: 'PDF_PARSE',
+        systemPrompt: 'sys',
+        userPrompt: 'usr',
+        jsonSchema: { type: 'object' },
+        zodSchema: z.object({ ok: z.boolean() }),
+        providerChain: [{ provider: 'openai_compatible', model: 'claude-haiku-4-5' }],
+        providerFn: fakeProvider,
+        sleepFn: async () => {},
+      })
+    ).rejects.toMatchObject({ statusCode: 504, code: 'AI_TIMEOUT' });
+
+    expect(calls).toBe(2);
+  });
+
+  it('fails over immediately to secondary provider when primary times out', async () => {
+    const calledProviders = [];
+
+    const fakeProvider = async (_params, target) => {
+      calledProviders.push(target.provider);
+      if (target.provider === 'openai_compatible') {
+        throw new AppError(504, 'AI_TIMEOUT', 'Primary hung');
+      }
+      return {
+        provider: target.provider,
+        model: target.model,
+        rawText: JSON.stringify({ ok: true }),
+        promptTokens: 30,
+        completionTokens: 10,
+      };
+    };
+
+    const result = await generateStructuredOutput({
+      taskType: 'CV_ANALYZE',
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+      jsonSchema: { type: 'object' },
+      zodSchema: z.object({ ok: z.boolean() }),
+      providerChain: [
+        { provider: 'openai_compatible', model: 'claude-haiku-4-5' },
+        { provider: 'gemini', model: 'gemini-2.5-flash' },
+      ],
+      providerFn: fakeProvider,
+      sleepFn: async () => {},
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(calledProviders).toEqual(['openai_compatible', 'gemini']);
+  });
+
   it('resolves per-account rate limit key from Bearer JWT even before requireAuth runs', () => {
     const token = signAccessToken({ id: 'user_abc_123', role: 'candidate' });
     const reqWithToken = {
