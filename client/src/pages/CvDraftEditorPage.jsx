@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  ArrowClockwise,
   ArrowLeft,
   Code,
   FloppyDisk,
@@ -39,6 +40,7 @@ export function CvDraftEditorPage() {
   const [newSkill, setNewSkill] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState(null);
   const [editorMode, setEditorMode] = useState('form'); // 'form' | 'json'
   const [rawJsonText, setRawJsonText] = useState('');
 
@@ -146,6 +148,7 @@ export function CvDraftEditorPage() {
       payloadToAnalyze = handleApplyRawJson(false);
       if (!payloadToAnalyze) return;
     }
+    setAnalyzeError(null);
     setIsAnalyzing(true);
     try {
       await confirmAndAnalyze(payloadToAnalyze);
@@ -153,7 +156,9 @@ export function CvDraftEditorPage() {
       toast.success('Đã hoàn tất phân tích CV–JD.');
       navigate(`/cvs/${cv.id}/report`, { replace: true });
     } catch (err) {
-      toast.error(extractApiError(err).message);
+      const apiErr = extractApiError(err);
+      setAnalyzeError(apiErr);
+      toast.error(apiErr.message);
     } finally {
       setIsAnalyzing(false);
     }
@@ -206,6 +211,27 @@ export function CvDraftEditorPage() {
           </button>
         </div>
       </div>
+
+      {analyzeError && (
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] px-4 py-3 text-xs text-[#DC2626]"
+        >
+          <div className="flex items-start gap-2">
+            <WarningCircle size={16} className="mt-0.5 shrink-0" />
+            <span>{analyzeError.message}</span>
+          </div>
+          <button
+            type="button"
+            disabled={isAnalyzing || remainingCvQuota <= 0 || hasJsonError}
+            onClick={handleConfirmAnalyze}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border border-[#DC2626] bg-white px-3 py-1.5 text-xs font-semibold text-[#DC2626] hover:bg-[#DC2626] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ArrowClockwise size={14} />
+            <span>Thử lại phân tích ngay</span>
+          </button>
+        </div>
+      )}
 
       {restoredFromLocal && (
         <div className="mt-4 flex items-center justify-between rounded-[2px] border border-[#059669] bg-[#ECFDF5] px-4 py-2.5 text-xs text-[#047857]">

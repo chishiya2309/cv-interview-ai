@@ -128,6 +128,14 @@ export function extractApiError(err, fallback = 'Đã xảy ra lỗi. Vui lòng 
       details: apiErr.details || null,
     };
   }
+  if (err?.code === 'ECONNABORTED') {
+    return {
+      code: 'AI_TIMEOUT',
+      message:
+        'Hệ thống AI phản hồi quá thời gian cho phép. Dữ liệu của bạn vẫn được giữ nguyên, vui lòng thử lại.',
+      details: null,
+    };
+  }
   return {
     code: 'NETWORK_ERROR',
     message: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng.',
