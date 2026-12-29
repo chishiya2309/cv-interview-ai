@@ -62,8 +62,9 @@ export function useCvDraft(cvId) {
     [cvId]
   );
 
-  const saveDraftToServer = async () => {
-    const res = await updateCvDraftApi(cvId, parsedData);
+  const saveDraftToServer = async (overrideData) => {
+    const payload = overrideData ?? parsedData;
+    const res = await updateCvDraftApi(cvId, payload);
     setCv(res.cv);
     try {
       window.localStorage.removeItem(getStorageKey(cvId));
@@ -74,8 +75,9 @@ export function useCvDraft(cvId) {
     return res.cv;
   };
 
-  const confirmAndAnalyze = async () => {
-    const res = await analyzeCvApi(cvId, parsedData);
+  const confirmAndAnalyze = async (overrideData) => {
+    const payload = overrideData ?? parsedData;
+    const res = await analyzeCvApi(cvId, payload);
     try {
       window.localStorage.removeItem(getStorageKey(cvId));
     } catch {

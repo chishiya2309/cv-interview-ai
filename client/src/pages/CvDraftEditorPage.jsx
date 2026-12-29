@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -10,11 +10,11 @@ import {
   Trash,
   WarningCircle,
 } from '@phosphor-icons/react';
-import { parsedCvDataSchema } from '@cv-ai/shared/schemas/cv.schema.js';
 import { useCvDraft } from '../hooks/useCvDraft.js';
 import { useAuth } from '../context/useAuth.js';
 import { useToast } from '../context/useToast.js';
 import { extractApiError } from '../api/axiosClient.js';
+import { validateCvDraftJson } from '../utils/jsonDraftValidator.js';
 import { AiProcessingOverlay } from '../components/AiProcessingOverlay.jsx';
 import { NotFoundState } from '../components/NotFoundState.jsx';
 
@@ -41,7 +41,16 @@ export function CvDraftEditorPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [editorMode, setEditorMode] = useState('form'); // 'form' | 'json'
   const [rawJsonText, setRawJsonText] = useState('');
-  const [jsonError, setJsonError] = useState(null);
+
+  const jsonValidation = useMemo(
+    () => (editorMode === 'json' ? validateCvDraftJson(rawJsonText) : null),
+    [editorMode, rawJsonText]
+  );
+  const activeJsonError =
+    editorMode === 'json' && jsonValidation && !jsonValidation.valid
+      ? jsonValidation.message
+      : null;
+  const hasJsonError = Boolean(activeJsonError);
 
   if (isLoading) {
     return (
@@ -97,40 +106,32 @@ export function CvDraftEditorPage() {
 
   const handleSwitchToJson = () => {
     setRawJsonText(JSON.stringify(parsedData, null, 2));
-    setJsonError(null);
     setEditorMode('json');
   };
 
   const handleApplyRawJson = (switchBackToForm = false) => {
-    setJsonError(null);
-    let parsed;
-    try {
-      parsed = JSON.parse(rawJsonText);
-    } catch (err) {
-      setJsonError(`Lỗi cú pháp JSON: ${err.message}`);
-      return false;
+    const result = jsonValidation ?? validateCvDraftJson(rawJsonText);
+    if (!result.valid) {
+      return null;
     }
-    const validated = parsedCvDataSchema.safeParse(parsed);
-    if (!validated.success) {
-      const firstIssue = validated.error.issues[0];
-      const pathStr = firstIssue?.path?.length ? `${firstIssue.path.join('.')}: ` : '';
-      setJsonError(`Dữ liệu không đúng lược đồ CV (${pathStr}${firstIssue?.message || ''})`);
-      return false;
-    }
-    updateLocalData(() => validated.data);
-    setRawJsonText(JSON.stringify(validated.data, null, 2));
+    updateLocalData(() => result.data);
+    setRawJsonText(JSON.stringify(result.data, null, 2));
     toast.success('Đã áp dụng JSON hợp lệ vào bản nháp.');
     if (switchBackToForm) {
       setEditorMode('form');
     }
-    return true;
+    return result.data;
   };
 
   const handleSaveDraft = async () => {
-    if (editorMode === 'json' && !handleApplyRawJson(false)) return;
+    let payloadToSave;
+    if (editorMode === 'json') {
+      payloadToSave = handleApplyRawJson(false);
+      if (!payloadToSave) return;
+    }
     setIsSaving(true);
     try {
-      await saveDraftToServer();
+      await saveDraftToServer(payloadToSave);
       toast.success('Đã lưu bản nháp lên máy chủ (không tốn Quota).');
     } catch (err) {
       toast.error(extractApiError(err).message);
@@ -140,10 +141,14 @@ export function CvDraftEditorPage() {
   };
 
   const handleConfirmAnalyze = async () => {
-    if (editorMode === 'json' && !handleApplyRawJson(false)) return;
+    let payloadToAnalyze;
+    if (editorMode === 'json') {
+      payloadToAnalyze = handleApplyRawJson(false);
+      if (!payloadToAnalyze) return;
+    }
     setIsAnalyzing(true);
     try {
-      await confirmAndAnalyze();
+      await confirmAndAnalyze(payloadToAnalyze);
       await refreshProfile();
       toast.success('Đã hoàn tất phân tích CV–JD.');
       navigate(`/cvs/${cv.id}/report`, { replace: true });
@@ -178,9 +183,9 @@ export function CvDraftEditorPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={isSaving || isAnalyzing}
+            disabled={isSaving || isAnalyzing || hasJsonError}
             onClick={handleSaveDraft}
-            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#09090B] bg-white px-4 py-2 text-sm font-semibold text-[#09090B] hover:bg-[#F4F4F5] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#09090B] bg-white px-4 py-2 text-sm font-semibold text-[#09090B] hover:bg-[#F4F4F5] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FloppyDisk size={16} />
             <span>{isSaving ? 'Đang lưu...' : 'Lưu nháp'}</span>
@@ -188,7 +193,7 @@ export function CvDraftEditorPage() {
 
           <button
             type="button"
-            disabled={isAnalyzing || remainingCvQuota <= 0}
+            disabled={isAnalyzing || remainingCvQuota <= 0 || hasJsonError}
             onClick={handleConfirmAnalyze}
             className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#059669] px-5 py-2 text-sm font-semibold text-white hover:bg-[#047857] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -287,29 +292,35 @@ export function CvDraftEditorPage() {
             </div>
             <button
               type="button"
+              disabled={hasJsonError}
               onClick={() => handleApplyRawJson(false)}
-              className="rounded-[2px] bg-[#059669] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#047857]"
+              className="rounded-[2px] bg-[#059669] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#047857] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Kiểm tra &amp; Áp dụng JSON
             </button>
           </div>
 
-          {jsonError && (
-            <div className="mt-3 flex items-center gap-2 rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] px-3 py-2 text-xs text-[#DC2626]">
-              <WarningCircle size={15} />
-              <span>{jsonError}</span>
+          {activeJsonError && (
+            <div
+              role="alert"
+              className="mt-3 flex items-center gap-2 rounded-[2px] border border-[#DC2626] bg-[#FEF2F2] px-3 py-2 text-xs text-[#DC2626]"
+            >
+              <WarningCircle size={15} className="shrink-0" />
+              <span>{activeJsonError}</span>
             </div>
           )}
 
           <textarea
             rows={22}
             spellCheck={false}
+            aria-invalid={hasJsonError}
             value={rawJsonText}
-            onChange={(e) => {
-              setRawJsonText(e.target.value);
-              setJsonError(null);
-            }}
-            className="mt-3 w-full rounded-[2px] border border-[#D4D4D8] bg-[#FAFAFA] p-3 font-mono text-xs leading-relaxed text-[#09090B] focus:border-[#059669] focus:bg-white focus:outline-none"
+            onChange={(e) => setRawJsonText(e.target.value)}
+            className={`mt-3 w-full rounded-[2px] border bg-[#FAFAFA] p-3 font-mono text-xs leading-relaxed text-[#09090B] focus:bg-white focus:outline-none ${
+              hasJsonError
+                ? 'border-[#DC2626] focus:border-[#DC2626]'
+                : 'border-[#D4D4D8] focus:border-[#059669]'
+            }`}
           />
         </section>
       ) : (
